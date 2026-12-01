@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
-import { ROLE_META } from "@/mocks/users";
+import { ROLE_META } from "@/config/roles";
 import { useAuth } from "@/store/auth";
 
 export const Route = createFileRoute("/unauthorized")({

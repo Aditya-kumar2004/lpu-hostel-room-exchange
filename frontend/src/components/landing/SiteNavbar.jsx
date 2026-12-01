@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { BedDouble, Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LOGO_SEAL } from "@/config/brand";
@@ -10,13 +10,14 @@ const NAV_LINKS = [
   { href: "#features", label: "Features" },
   { href: "#roles", label: "Roles" },
   { href: "#faq", label: "FAQ" },
-  { href: "#contact", label: "Contact" },
+  { href: "/contact", label: "Contact" },
 ];
 
 export function SiteNavbar() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeHref, setActiveHref] = useState("#top");
+  const [activeHref, setActiveHref] = useState(pathname === "/contact" ? "/contact" : "#top");
 
   useEffect(() => {
     function handleScroll() {
@@ -27,7 +28,11 @@ export function SiteNavbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const showWhiteBar = scrolled || menuOpen;
+  const showWhiteBar = scrolled || menuOpen || pathname !== "/";
+  const resolveHref = (href) => {
+    if (href.startsWith("/")) return href;
+    return pathname === "/" ? href : `/${href}`;
+  };
 
   return (
     <header
@@ -98,23 +103,38 @@ export function SiteNavbar() {
 
         {/* Center: Navigation Links */}
         <div className="hidden items-center gap-1 lg:flex">
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              onClick={() => setActiveHref(item.href)}
-              className={cn(
-                "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
-                activeHref === item.href
-                  ? "bg-lpu-orange font-semibold text-primary-foreground shadow-sm"
-                  : showWhiteBar
-                    ? "text-navy-900/80 hover:bg-blue-wash hover:text-navy-900"
-                    : "text-primary-foreground/95 drop-shadow-sm hover:bg-primary-foreground/15 hover:text-primary-foreground",
-              )}
-            >
-              {item.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((item) => {
+            const cls = cn(
+              "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+              activeHref === item.href
+                ? "bg-lpu-orange font-semibold text-primary-foreground shadow-sm"
+                : showWhiteBar
+                  ? "text-navy-900/80 hover:bg-blue-wash hover:text-navy-900"
+                  : "text-primary-foreground/95 drop-shadow-sm hover:bg-primary-foreground/15 hover:text-primary-foreground",
+            );
+            if (item.href.startsWith("/")) {
+              return (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  onClick={() => setActiveHref(item.href)}
+                  className={cls}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+            return (
+              <a
+                key={item.href}
+                href={resolveHref(item.href)}
+                onClick={() => setActiveHref(item.href)}
+                className={cls}
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </div>
 
         {/* Right: Auth Buttons + Mobile Toggle */}
@@ -153,24 +173,42 @@ export function SiteNavbar() {
       {/* Mobile Menu */}
       {menuOpen && (
         <div className="border-t border-border bg-background px-4 pb-4 shadow-md lg:hidden">
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              onClick={() => {
-                setActiveHref(item.href);
-                setMenuOpen(false);
-              }}
-              className={cn(
-                "mt-1 block rounded-lg px-3 py-2.5 text-sm font-medium",
-                activeHref === item.href
-                  ? "bg-lpu-orange text-primary-foreground"
-                  : "text-navy-900/80 hover:bg-blue-wash hover:text-navy-900",
-              )}
-            >
-              {item.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((item) => {
+            const cls = cn(
+              "mt-1 block rounded-lg px-3 py-2.5 text-sm font-medium",
+              activeHref === item.href
+                ? "bg-lpu-orange text-primary-foreground"
+                : "text-navy-900/80 hover:bg-blue-wash hover:text-navy-900",
+            );
+            if (item.href.startsWith("/")) {
+              return (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  onClick={() => {
+                    setActiveHref(item.href);
+                    setMenuOpen(false);
+                  }}
+                  className={cls}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+            return (
+              <a
+                key={item.href}
+                href={resolveHref(item.href)}
+                onClick={() => {
+                  setActiveHref(item.href);
+                  setMenuOpen(false);
+                }}
+                className={cls}
+              >
+                {item.label}
+              </a>
+            );
+          })}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Link
               to="/login"

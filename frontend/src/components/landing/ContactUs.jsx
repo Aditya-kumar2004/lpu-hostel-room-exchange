@@ -1,7 +1,12 @@
-import { ChevronDown, Mail, MapPin, Phone, Send } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, Loader2, Mail, MapPin, Phone, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import campusShowcase from "@/assets/landing/campus-showcase.jpg";
+import { extractApiError } from "@/lib/formatters";
+import { cn } from "@/lib/utils";
+import { notificationService } from "@/services/notificationService";
+import { useAuth } from "@/store/auth";
 
 const SUBJECT_OPTIONS = [
   "Hostel Room Exchange Query",
@@ -11,36 +16,69 @@ const SUBJECT_OPTIONS = [
   "Technical Bug Report",
 ];
 
-const INITIAL_FORM = {
-  name: "",
-  email: "",
-  subject: "",
-  message: "",
-};
+function getInitialForm() {
+  const user = typeof window !== "undefined" ? useAuth.getState().user : null;
+  return {
+    name: user?.name ?? "",
+    regNo: user?.regNo ?? "",
+    email: user?.email ?? "",
+    subject: "",
+    message: "",
+  };
+}
 
 const INPUT_STYLE =
   "w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-navy-900 placeholder:text-muted-foreground/75 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20";
 
-export function ContactUs() {
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [sent, setSent] = useState(false);
+export function ContactUs({ standalone = false }) {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState(getInitialForm);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [sentDetail, setSentDetail] = useState(null);
 
   function handleChange(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
-    if (sent) setSent(false);
+    if (sentDetail) setSentDetail(null);
+    if (errorMsg) setErrorMsg(null);
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    toast.success("Message sent! Our hostel support team will get back to you soon.");
-    setForm(INITIAL_FORM);
-    setSent(true);
+    setErrorMsg(null);
+    setSentDetail(null);
+    setBusy(true);
+    try {
+      const res = await notificationService.submitContact({
+        name: form.name.trim(),
+        regNo: form.regNo.trim(),
+        email: form.email.trim(),
+        subject: form.subject,
+        message: form.message.trim(),
+      });
+      const detail =
+        res?.detail ??
+        "Message sent! Chief Warden & Hostel Admin have been notified and a greeting email has been sent to you.";
+      setSentDetail(detail);
+      toast.success(detail);
+      setForm((prev) => ({ ...prev, subject: "", message: "" }));
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    } catch (err) {
+      const msg = extractApiError(err, "Could not send your message. Please try again.");
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <section
       id="contact"
-      className="relative scroll-mt-16 overflow-hidden border-t border-border/60 bg-blue-wash pt-12 pb-14 sm:pt-14 sm:pb-16"
+      className={cn(
+        "relative scroll-mt-16 overflow-hidden border-t border-border/60 bg-blue-wash pb-14 sm:pb-16",
+        standalone ? "pt-24 sm:pt-28" : "pt-12 sm:pt-14",
+      )}
     >
       {/* Top-Right Bright LPU Campus Showcase */}
       <div className="pointer-events-none absolute top-0 right-0 h-[240px] w-full sm:h-[260px] lg:w-[76%]">
@@ -108,6 +146,26 @@ export function ContactUs() {
 
                 <div>
                   <label
+                    htmlFor="contact-regno"
+                    className="mb-1.5 block text-xs font-semibold text-navy-900"
+                  >
+                    Registration Number
+                  </label>
+                  <input
+                    id="contact-regno"
+                    type="text"
+                    maxLength={30}
+                    value={form.regNo}
+                    onChange={(e) => handleChange("regNo", e.target.value)}
+                    placeholder="e.g. 12215678 (if student)"
+                    className={INPUT_STYLE}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label
                     htmlFor="contact-email"
                     className="mb-1.5 block text-xs font-semibold text-navy-900"
                   >
@@ -123,33 +181,33 @@ export function ContactUs() {
                     className={INPUT_STYLE}
                   />
                 </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="contact-subject"
-                  className="mb-1.5 block text-xs font-semibold text-navy-900"
-                >
-                  Subject <span className="text-destructive">*</span>
-                </label>
-                <div className="relative">
-                  <select
-                    id="contact-subject"
-                    required
-                    value={form.subject}
-                    onChange={(e) => handleChange("subject", e.target.value)}
-                    className={`${INPUT_STYLE} appearance-none pr-10`}
+                <div>
+                  <label
+                    htmlFor="contact-subject"
+                    className="mb-1.5 block text-xs font-semibold text-navy-900"
                   >
-                    <option value="" disabled>
-                      Select a subject
-                    </option>
-                    {SUBJECT_OPTIONS.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
+                    Subject <span className="text-destructive">*</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="contact-subject"
+                      required
+                      value={form.subject}
+                      onChange={(e) => handleChange("subject", e.target.value)}
+                      className={`${INPUT_STYLE} appearance-none pr-10`}
+                    >
+                      <option value="" disabled>
+                        Select a subject
                       </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      {SUBJECT_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  </div>
                 </div>
               </div>
 
@@ -171,18 +229,28 @@ export function ContactUs() {
                 />
               </div>
 
-              {sent && (
+              {errorMsg && (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive"
+                >
+                  {errorMsg}
+                </p>
+              )}
+
+              {sentDetail && (
                 <p className="rounded-xl bg-blue-tint px-3.5 py-2 text-xs font-medium text-brand-blue">
-                  Thank you! Your message has been received by the LPU Hostel Exchange desk.
+                  {sentDetail}
                 </p>
               )}
 
               <button
                 type="submit"
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-lpu-orange px-6 py-3 text-sm font-semibold text-primary-foreground shadow-md transition hover:brightness-110"
+                disabled={busy}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-lpu-orange px-6 py-3 text-sm font-semibold text-primary-foreground shadow-md transition hover:brightness-110 disabled:opacity-70"
               >
-                <Send className="size-4" />
-                <span>Send Message</span>
+                {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                <span>{busy ? "Sending..." : "Send Message"}</span>
               </button>
             </form>
           </div>

@@ -11,18 +11,36 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AdminHostelsRouteImport } from './routes/admin-hostels'
+import { Route as AdminRoomsRouteImport } from './routes/admin-rooms'
+import { Route as AdminSettingsRouteImport } from './routes/admin-settings'
+import { Route as AdminUsersRouteImport } from './routes/admin-users'
+import { Route as AnalyticsRouteImport } from './routes/analytics'
+import { Route as ApprovalHistoryRouteImport } from './routes/approval-history'
+import { Route as ApprovalsRouteImport } from './routes/approvals'
 import { Route as ChiefWardenRouteImport } from './routes/chief-warden'
-import { Route as DeanRouteImport } from './routes/dean'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as CreateRequestRouteImport } from './routes/create-request'
+import { Route as CrossHostelRouteImport } from './routes/cross-hostel'
+import { Route as ExchangeHistoryRouteImport } from './routes/exchange-history'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MatchesRouteImport } from './routes/matches'
+import { Route as MyRoomRouteImport } from './routes/my-room'
 import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as OccupancyRouteImport } from './routes/occupancy'
+import { Route as PoliciesRouteImport } from './routes/policies'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ProposalsRouteImport } from './routes/proposals'
 import { Route as RecommendationsRouteImport } from './routes/recommendations'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StudentRouteImport } from './routes/student'
+import { Route as StudentRequestsRouteImport } from './routes/student-requests'
+import { Route as TransferRecordsRouteImport } from './routes/transfer-records'
 import { Route as UnauthorizedRouteImport } from './routes/unauthorized'
 import { Route as WardenRouteImport } from './routes/warden'
+import { Route as WardenActivityRouteImport } from './routes/warden-activity'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,14 +52,64 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminHostelsRoute = AdminHostelsRouteImport.update({
+  id: '/admin-hostels',
+  path: '/admin-hostels',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoomsRoute = AdminRoomsRouteImport.update({
+  id: '/admin-rooms',
+  path: '/admin-rooms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/admin-settings',
+  path: '/admin-settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/admin-users',
+  path: '/admin-users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AnalyticsRoute = AnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApprovalHistoryRoute = ApprovalHistoryRouteImport.update({
+  id: '/approval-history',
+  path: '/approval-history',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApprovalsRoute = ApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChiefWardenRoute = ChiefWardenRouteImport.update({
   id: '/chief-warden',
   path: '/chief-warden',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DeanRoute = DeanRouteImport.update({
-  id: '/dean',
-  path: '/dean',
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreateRequestRoute = CreateRequestRouteImport.update({
+  id: '/create-request',
+  path: '/create-request',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CrossHostelRoute = CrossHostelRouteImport.update({
+  id: '/cross-hostel',
+  path: '/cross-hostel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExchangeHistoryRoute = ExchangeHistoryRouteImport.update({
+  id: '/exchange-history',
+  path: '/exchange-history',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -54,14 +122,39 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MatchesRoute = MatchesRouteImport.update({
+  id: '/matches',
+  path: '/matches',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyRoomRoute = MyRoomRouteImport.update({
+  id: '/my-room',
+  path: '/my-room',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotificationsRoute = NotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OccupancyRoute = OccupancyRouteImport.update({
+  id: '/occupancy',
+  path: '/occupancy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PoliciesRoute = PoliciesRouteImport.update({
+  id: '/policies',
+  path: '/policies',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProposalsRoute = ProposalsRouteImport.update({
+  id: '/proposals',
+  path: '/proposals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecommendationsRoute = RecommendationsRouteImport.update({
@@ -84,6 +177,16 @@ const StudentRoute = StudentRouteImport.update({
   path: '/student',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StudentRequestsRoute = StudentRequestsRouteImport.update({
+  id: '/student-requests',
+  path: '/student-requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TransferRecordsRoute = TransferRecordsRouteImport.update({
+  id: '/transfer-records',
+  path: '/transfer-records',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UnauthorizedRoute = UnauthorizedRouteImport.update({
   id: '/unauthorized',
   path: '/unauthorized',
@@ -94,122 +197,253 @@ const WardenRoute = WardenRouteImport.update({
   path: '/warden',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WardenActivityRoute = WardenActivityRouteImport.update({
+  id: '/warden-activity',
+  path: '/warden-activity',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/admin-hostels': typeof AdminHostelsRoute
+  '/admin-rooms': typeof AdminRoomsRoute
+  '/admin-settings': typeof AdminSettingsRoute
+  '/admin-users': typeof AdminUsersRoute
+  '/analytics': typeof AnalyticsRoute
+  '/approval-history': typeof ApprovalHistoryRoute
+  '/approvals': typeof ApprovalsRoute
   '/chief-warden': typeof ChiefWardenRoute
-  '/dean': typeof DeanRoute
+  '/contact': typeof ContactRoute
+  '/create-request': typeof CreateRequestRoute
+  '/cross-hostel': typeof CrossHostelRoute
+  '/exchange-history': typeof ExchangeHistoryRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/matches': typeof MatchesRoute
+  '/my-room': typeof MyRoomRoute
   '/notifications': typeof NotificationsRoute
+  '/occupancy': typeof OccupancyRoute
+  '/policies': typeof PoliciesRoute
   '/profile': typeof ProfileRoute
+  '/proposals': typeof ProposalsRoute
   '/recommendations': typeof RecommendationsRoute
   '/register': typeof RegisterRoute
   '/settings': typeof SettingsRoute
   '/student': typeof StudentRoute
+  '/student-requests': typeof StudentRequestsRoute
+  '/transfer-records': typeof TransferRecordsRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/warden': typeof WardenRoute
+  '/warden-activity': typeof WardenActivityRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/admin-hostels': typeof AdminHostelsRoute
+  '/admin-rooms': typeof AdminRoomsRoute
+  '/admin-settings': typeof AdminSettingsRoute
+  '/admin-users': typeof AdminUsersRoute
+  '/analytics': typeof AnalyticsRoute
+  '/approval-history': typeof ApprovalHistoryRoute
+  '/approvals': typeof ApprovalsRoute
   '/chief-warden': typeof ChiefWardenRoute
-  '/dean': typeof DeanRoute
+  '/contact': typeof ContactRoute
+  '/create-request': typeof CreateRequestRoute
+  '/cross-hostel': typeof CrossHostelRoute
+  '/exchange-history': typeof ExchangeHistoryRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/matches': typeof MatchesRoute
+  '/my-room': typeof MyRoomRoute
   '/notifications': typeof NotificationsRoute
+  '/occupancy': typeof OccupancyRoute
+  '/policies': typeof PoliciesRoute
   '/profile': typeof ProfileRoute
+  '/proposals': typeof ProposalsRoute
   '/recommendations': typeof RecommendationsRoute
   '/register': typeof RegisterRoute
   '/settings': typeof SettingsRoute
   '/student': typeof StudentRoute
+  '/student-requests': typeof StudentRequestsRoute
+  '/transfer-records': typeof TransferRecordsRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/warden': typeof WardenRoute
+  '/warden-activity': typeof WardenActivityRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/admin-hostels': typeof AdminHostelsRoute
+  '/admin-rooms': typeof AdminRoomsRoute
+  '/admin-settings': typeof AdminSettingsRoute
+  '/admin-users': typeof AdminUsersRoute
+  '/analytics': typeof AnalyticsRoute
+  '/approval-history': typeof ApprovalHistoryRoute
+  '/approvals': typeof ApprovalsRoute
   '/chief-warden': typeof ChiefWardenRoute
-  '/dean': typeof DeanRoute
+  '/contact': typeof ContactRoute
+  '/create-request': typeof CreateRequestRoute
+  '/cross-hostel': typeof CrossHostelRoute
+  '/exchange-history': typeof ExchangeHistoryRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/matches': typeof MatchesRoute
+  '/my-room': typeof MyRoomRoute
   '/notifications': typeof NotificationsRoute
+  '/occupancy': typeof OccupancyRoute
+  '/policies': typeof PoliciesRoute
   '/profile': typeof ProfileRoute
+  '/proposals': typeof ProposalsRoute
   '/recommendations': typeof RecommendationsRoute
   '/register': typeof RegisterRoute
   '/settings': typeof SettingsRoute
   '/student': typeof StudentRoute
+  '/student-requests': typeof StudentRequestsRoute
+  '/transfer-records': typeof TransferRecordsRoute
   '/unauthorized': typeof UnauthorizedRoute
   '/warden': typeof WardenRoute
+  '/warden-activity': typeof WardenActivityRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/admin'
+    | '/admin-hostels'
+    | '/admin-rooms'
+    | '/admin-settings'
+    | '/admin-users'
+    | '/analytics'
+    | '/approval-history'
+    | '/approvals'
     | '/chief-warden'
-    | '/dean'
+    | '/contact'
+    | '/create-request'
+    | '/cross-hostel'
+    | '/exchange-history'
     | '/forgot-password'
     | '/login'
+    | '/matches'
+    | '/my-room'
     | '/notifications'
+    | '/occupancy'
+    | '/policies'
     | '/profile'
+    | '/proposals'
     | '/recommendations'
     | '/register'
     | '/settings'
     | '/student'
+    | '/student-requests'
+    | '/transfer-records'
     | '/unauthorized'
     | '/warden'
+    | '/warden-activity'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/admin'
+    | '/admin-hostels'
+    | '/admin-rooms'
+    | '/admin-settings'
+    | '/admin-users'
+    | '/analytics'
+    | '/approval-history'
+    | '/approvals'
     | '/chief-warden'
-    | '/dean'
+    | '/contact'
+    | '/create-request'
+    | '/cross-hostel'
+    | '/exchange-history'
     | '/forgot-password'
     | '/login'
+    | '/matches'
+    | '/my-room'
     | '/notifications'
+    | '/occupancy'
+    | '/policies'
     | '/profile'
+    | '/proposals'
     | '/recommendations'
     | '/register'
     | '/settings'
     | '/student'
+    | '/student-requests'
+    | '/transfer-records'
     | '/unauthorized'
     | '/warden'
+    | '/warden-activity'
   id:
     | '__root__'
     | '/'
     | '/admin'
+    | '/admin-hostels'
+    | '/admin-rooms'
+    | '/admin-settings'
+    | '/admin-users'
+    | '/analytics'
+    | '/approval-history'
+    | '/approvals'
     | '/chief-warden'
-    | '/dean'
+    | '/contact'
+    | '/create-request'
+    | '/cross-hostel'
+    | '/exchange-history'
     | '/forgot-password'
     | '/login'
+    | '/matches'
+    | '/my-room'
     | '/notifications'
+    | '/occupancy'
+    | '/policies'
     | '/profile'
+    | '/proposals'
     | '/recommendations'
     | '/register'
     | '/settings'
     | '/student'
+    | '/student-requests'
+    | '/transfer-records'
     | '/unauthorized'
     | '/warden'
+    | '/warden-activity'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  AdminHostelsRoute: typeof AdminHostelsRoute
+  AdminRoomsRoute: typeof AdminRoomsRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminUsersRoute: typeof AdminUsersRoute
+  AnalyticsRoute: typeof AnalyticsRoute
+  ApprovalHistoryRoute: typeof ApprovalHistoryRoute
+  ApprovalsRoute: typeof ApprovalsRoute
   ChiefWardenRoute: typeof ChiefWardenRoute
-  DeanRoute: typeof DeanRoute
+  ContactRoute: typeof ContactRoute
+  CreateRequestRoute: typeof CreateRequestRoute
+  CrossHostelRoute: typeof CrossHostelRoute
+  ExchangeHistoryRoute: typeof ExchangeHistoryRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
+  MatchesRoute: typeof MatchesRoute
+  MyRoomRoute: typeof MyRoomRoute
   NotificationsRoute: typeof NotificationsRoute
+  OccupancyRoute: typeof OccupancyRoute
+  PoliciesRoute: typeof PoliciesRoute
   ProfileRoute: typeof ProfileRoute
+  ProposalsRoute: typeof ProposalsRoute
   RecommendationsRoute: typeof RecommendationsRoute
   RegisterRoute: typeof RegisterRoute
   SettingsRoute: typeof SettingsRoute
   StudentRoute: typeof StudentRoute
+  StudentRequestsRoute: typeof StudentRequestsRoute
+  TransferRecordsRoute: typeof TransferRecordsRoute
   UnauthorizedRoute: typeof UnauthorizedRoute
   WardenRoute: typeof WardenRoute
+  WardenActivityRoute: typeof WardenActivityRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -228,6 +462,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin-hostels': {
+      id: '/admin-hostels'
+      path: '/admin-hostels'
+      fullPath: '/admin-hostels'
+      preLoaderRoute: typeof AdminHostelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin-rooms': {
+      id: '/admin-rooms'
+      path: '/admin-rooms'
+      fullPath: '/admin-rooms'
+      preLoaderRoute: typeof AdminRoomsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin-settings': {
+      id: '/admin-settings'
+      path: '/admin-settings'
+      fullPath: '/admin-settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin-users': {
+      id: '/admin-users'
+      path: '/admin-users'
+      fullPath: '/admin-users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/analytics': {
+      id: '/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/approval-history': {
+      id: '/approval-history'
+      path: '/approval-history'
+      fullPath: '/approval-history'
+      preLoaderRoute: typeof ApprovalHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/approvals': {
+      id: '/approvals'
+      path: '/approvals'
+      fullPath: '/approvals'
+      preLoaderRoute: typeof ApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chief-warden': {
       id: '/chief-warden'
       path: '/chief-warden'
@@ -235,11 +518,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChiefWardenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dean': {
-      id: '/dean'
-      path: '/dean'
-      fullPath: '/dean'
-      preLoaderRoute: typeof DeanRouteImport
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/create-request': {
+      id: '/create-request'
+      path: '/create-request'
+      fullPath: '/create-request'
+      preLoaderRoute: typeof CreateRequestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cross-hostel': {
+      id: '/cross-hostel'
+      path: '/cross-hostel'
+      fullPath: '/cross-hostel'
+      preLoaderRoute: typeof CrossHostelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/exchange-history': {
+      id: '/exchange-history'
+      path: '/exchange-history'
+      fullPath: '/exchange-history'
+      preLoaderRoute: typeof ExchangeHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -256,6 +560,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/matches': {
+      id: '/matches'
+      path: '/matches'
+      fullPath: '/matches'
+      preLoaderRoute: typeof MatchesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-room': {
+      id: '/my-room'
+      path: '/my-room'
+      fullPath: '/my-room'
+      preLoaderRoute: typeof MyRoomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notifications': {
       id: '/notifications'
       path: '/notifications'
@@ -263,11 +581,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/occupancy': {
+      id: '/occupancy'
+      path: '/occupancy'
+      fullPath: '/occupancy'
+      preLoaderRoute: typeof OccupancyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/policies': {
+      id: '/policies'
+      path: '/policies'
+      fullPath: '/policies'
+      preLoaderRoute: typeof PoliciesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/proposals': {
+      id: '/proposals'
+      path: '/proposals'
+      fullPath: '/proposals'
+      preLoaderRoute: typeof ProposalsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recommendations': {
@@ -298,6 +637,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/student-requests': {
+      id: '/student-requests'
+      path: '/student-requests'
+      fullPath: '/student-requests'
+      preLoaderRoute: typeof StudentRequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/transfer-records': {
+      id: '/transfer-records'
+      path: '/transfer-records'
+      fullPath: '/transfer-records'
+      preLoaderRoute: typeof TransferRecordsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/unauthorized': {
       id: '/unauthorized'
       path: '/unauthorized'
@@ -312,24 +665,49 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WardenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/warden-activity': {
+      id: '/warden-activity'
+      path: '/warden-activity'
+      fullPath: '/warden-activity'
+      preLoaderRoute: typeof WardenActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  AdminHostelsRoute: AdminHostelsRoute,
+  AdminRoomsRoute: AdminRoomsRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
+  AdminUsersRoute: AdminUsersRoute,
+  AnalyticsRoute: AnalyticsRoute,
+  ApprovalHistoryRoute: ApprovalHistoryRoute,
+  ApprovalsRoute: ApprovalsRoute,
   ChiefWardenRoute: ChiefWardenRoute,
-  DeanRoute: DeanRoute,
+  ContactRoute: ContactRoute,
+  CreateRequestRoute: CreateRequestRoute,
+  CrossHostelRoute: CrossHostelRoute,
+  ExchangeHistoryRoute: ExchangeHistoryRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
+  MatchesRoute: MatchesRoute,
+  MyRoomRoute: MyRoomRoute,
   NotificationsRoute: NotificationsRoute,
+  OccupancyRoute: OccupancyRoute,
+  PoliciesRoute: PoliciesRoute,
   ProfileRoute: ProfileRoute,
+  ProposalsRoute: ProposalsRoute,
   RecommendationsRoute: RecommendationsRoute,
   RegisterRoute: RegisterRoute,
   SettingsRoute: SettingsRoute,
   StudentRoute: StudentRoute,
+  StudentRequestsRoute: StudentRequestsRoute,
+  TransferRecordsRoute: TransferRecordsRoute,
   UnauthorizedRoute: UnauthorizedRoute,
   WardenRoute: WardenRoute,
+  WardenActivityRoute: WardenActivityRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

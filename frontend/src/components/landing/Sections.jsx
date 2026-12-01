@@ -37,7 +37,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { ROLE_META } from "@/mocks/users";
+import { ROLE_META } from "@/config/roles";
 
 function SectionHead({ eyebrow, title, sub, center = true, lined = false, compact = false }) {
   return (
@@ -74,30 +74,6 @@ function SectionHead({ eyebrow, title, sub, center = true, lined = false, compac
         </p>
       )}
     </div>
-  );
-}
-
-export function TrustStrip() {
-  const items = [
-    { icon: ShieldCheck, label: "Policy-Checked Requests" },
-    { icon: Repeat, label: "Multi-Party Swaps (3–5)" },
-    { icon: BadgeCheck, label: "Warden Approved" },
-    { icon: Layers, label: "Atomic Occupancy Update" },
-    { icon: History, label: "Complete Audit Trail" },
-  ];
-  return (
-    <section className="border-b border-border bg-background">
-      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 md:grid-cols-5 lg:px-8">
-        {items.map(({ icon: I, label }) => (
-          <div key={label} className="flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-blue-tint text-brand-blue">
-              <I className="size-5" />
-            </span>
-            <span className="text-sm font-semibold text-navy-900">{label}</span>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -220,7 +196,7 @@ export function Features() {
   ];
 
   const platformStats = [
-    { icon: Users, label: "5 User Roles" },
+    { icon: Users, label: "4 User Roles" },
     { icon: Repeat, label: "3–5 Party Swaps" },
     { icon: ShieldCheck, label: "Policy Driven" },
     { icon: Zap, label: "Atomic & Secure" },
@@ -329,7 +305,6 @@ const ROLE_ICONS = {
   WARDEN: Building2,
   CHIEF_WARDEN: Crown,
   HOSTEL_ADMIN: SlidersHorizontal,
-  DEAN: BarChart3,
 };
 
 const ROLE_DETAILS = {
@@ -372,20 +347,10 @@ const ROLE_DETAILS = {
       "Set proposal validity and chain limits",
     ],
   },
-  DEAN: {
-    tone: "orange",
-    summary: "View platform analytics and overall performance.",
-    points: [
-      "Access system-wide analytics",
-      "View exchange volume and match rate",
-      "Monitor approval and rejection patterns",
-      "Download reports",
-    ],
-  },
 };
 
 const ROLE_BAR_ITEMS = [
-  { icon: Users, line1: "5", line2: "User Roles" },
+  { icon: Users, line1: "4", line2: "User Roles" },
   { icon: Repeat, line1: "Direct & 3–5", line2: "Party Swaps" },
   { icon: ShieldCheck, line1: "Policy-Driven", line2: "Validations" },
   { icon: Layers, line1: "Atomic & Secure", line2: "Occupancy Update" },
@@ -416,14 +381,14 @@ export function Roles() {
           eyebrow="Built for every role"
           title={
             <>
-              One platform, <span className="text-lpu-orange">five perspectives</span>
+              One platform, <span className="text-lpu-orange">four perspectives</span>
             </>
           }
           sub="A role-based system where every stakeholder has the right tools, access and workflow."
         />
 
-        {/* 5 Role Cards */}
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {/* 4 Role Cards */}
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Object.keys(ROLE_META).map((role) => {
             const Icon = ROLE_ICONS[role];
             const info = ROLE_DETAILS[role];

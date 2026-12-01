@@ -14,7 +14,7 @@ function record(error) {
 const CAUSE_DEPTH_LIMIT = 5;
 const DESCRIPTION_LENGTH_LIMIT = 8_000;
 
-export function describeError(error) {
+function describeError(error) {
   const parts = [];
   let current = error;
   for (let depth = 0; depth < CAUSE_DEPTH_LIMIT && current != null; depth++) {

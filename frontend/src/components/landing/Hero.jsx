@@ -68,7 +68,7 @@ const HERO_FEATURES = [
 ];
 
 const HERO_HIGHLIGHTS = [
-  { icon: Users, title: "5", subtitle: "User Roles", inline: true },
+  { icon: Users, title: "4", subtitle: "User Roles", inline: true },
   { icon: Repeat, title: "Direct & 3–5 Party", subtitle: "Swaps" },
   {
     icon: ShieldCheck,

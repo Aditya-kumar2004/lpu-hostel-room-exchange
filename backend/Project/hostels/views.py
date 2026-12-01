@@ -1,12 +1,13 @@
+from django.db import transaction
 from django.db.models import Count, Q
 from rest_framework import generics
 
 from .models import Block, Hostel, Room, RoomAllocation
 from .permissions import (
-    STAFF_READ_ROLES,
     IsAllocationManagerOrReadOnly,
     IsHostelAdminOrPublicRead,
     IsHostelAdminOrReadOnly,
+    is_warden_only,
 )
 from .serializers import (
     BlockSerializer,
@@ -49,12 +50,26 @@ class HostelDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsHostelAdminOrReadOnly]
 
 
+def _scope_for_warden(queryset, user, hostel_lookup):
+    """Restrict non-superuser Wardens strictly to records in their assigned hostel."""
+    if is_warden_only(user):
+        assigned_hostel = (getattr(user, "hostel", "") or "").strip()
+        if not assigned_hostel:
+            return queryset.none()
+        return queryset.filter(**{f"{hostel_lookup}__code__iexact": assigned_hostel})
+    return queryset
+
+
 class BlockListCreateView(generics.ListCreateAPIView):
     serializer_class = BlockSerializer
     permission_classes = [IsHostelAdminOrReadOnly]
 
     def get_queryset(self):
-        queryset = Block.objects.select_related("hostel").order_by("hostel__code", "code")
+        queryset = _scope_for_warden(
+            Block.objects.select_related("hostel").order_by("hostel__code", "code"),
+            self.request.user,
+            "hostel",
+        )
         hostel_id = self.request.query_params.get("hostel")
         hostel_code = self.request.query_params.get("hostel_code")
 
@@ -66,9 +81,11 @@ class BlockListCreateView(generics.ListCreateAPIView):
 
 
 class BlockDetailView(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Block.objects.select_related("hostel").all()
     serializer_class = BlockSerializer
     permission_classes = [IsHostelAdminOrReadOnly]
+
+    def get_queryset(self):
+        return _scope_for_warden(Block.objects.select_related("hostel").all(), self.request.user, "hostel")
 
 
 class RoomListCreateView(generics.ListCreateAPIView):
@@ -76,7 +93,7 @@ class RoomListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsHostelAdminOrReadOnly]
 
     def get_queryset(self):
-        queryset = (
+        queryset = _scope_for_warden(
             Room.objects.select_related("block", "block__hostel")
             .annotate(
                 occupied_beds_count=Count(
@@ -84,7 +101,9 @@ class RoomListCreateView(generics.ListCreateAPIView):
                     filter=Q(allocations__status=RoomAllocation.AllocationStatus.ACTIVE),
                 )
             )
-            .order_by("block__hostel__code", "block__code", "room_number")
+            .order_by("block__hostel__code", "block__code", "room_number"),
+            self.request.user,
+            "block__hostel",
         )
         block_id = self.request.query_params.get("block")
         hostel_id = self.request.query_params.get("hostel")
@@ -106,14 +125,28 @@ class RoomListCreateView(generics.ListCreateAPIView):
 
 
 class RoomDetailView(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Room.objects.select_related("block", "block__hostel").annotate(
-        occupied_beds_count=Count(
-            "allocations",
-            filter=Q(allocations__status=RoomAllocation.AllocationStatus.ACTIVE),
-        )
-    )
     serializer_class = RoomSerializer
     permission_classes = [IsHostelAdminOrReadOnly]
+
+    def get_queryset(self):
+        return _scope_for_warden(
+            Room.objects.select_related("block", "block__hostel").annotate(
+                occupied_beds_count=Count(
+                    "allocations",
+                    filter=Q(allocations__status=RoomAllocation.AllocationStatus.ACTIVE),
+                )
+            ),
+            self.request.user,
+            "block__hostel",
+        )
+
+
+def _scope_allocations_for_user(queryset, user):
+    if user.is_superuser or getattr(user, "role", None) in {"CHIEF_WARDEN", "HOSTEL_ADMIN"}:
+        return queryset
+    if is_warden_only(user):
+        return _scope_for_warden(queryset, user, "room__block__hostel")
+    return queryset.filter(student=user)
 
 
 class RoomAllocationListCreateView(generics.ListCreateAPIView):
@@ -121,13 +154,12 @@ class RoomAllocationListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAllocationManagerOrReadOnly]
 
     def get_queryset(self):
-        user = self.request.user
-        queryset = RoomAllocation.objects.select_related(
-            "student", "room", "room__block", "room__block__hostel"
-        ).order_by("-allocated_at")
-
-        if not (user.is_superuser or user.role in STAFF_READ_ROLES):
-            queryset = queryset.filter(student=user)
+        queryset = _scope_allocations_for_user(
+            RoomAllocation.objects.select_related(
+                "student", "room", "room__block", "room__block__hostel"
+            ).order_by("-allocated_at"),
+            self.request.user,
+        )
 
         status_filter = self.request.query_params.get("status")
         room_id = self.request.query_params.get("room")
@@ -141,16 +173,23 @@ class RoomAllocationListCreateView(generics.ListCreateAPIView):
             queryset = queryset.filter(room__block__hostel_id=hostel_id)
         return queryset
 
+    def create(self, request, *args, **kwargs):
+        with transaction.atomic():
+            return super().create(request, *args, **kwargs)
+
 
 class RoomAllocationDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = RoomAllocationSerializer
     permission_classes = [IsAllocationManagerOrReadOnly]
 
     def get_queryset(self):
-        user = self.request.user
-        queryset = RoomAllocation.objects.select_related(
-            "student", "room", "room__block", "room__block__hostel"
+        return _scope_allocations_for_user(
+            RoomAllocation.objects.select_related(
+                "student", "room", "room__block", "room__block__hostel"
+            ),
+            self.request.user,
         )
-        if not (user.is_superuser or user.role in STAFF_READ_ROLES):
-            return queryset.filter(student=user)
-        return queryset
+
+    def update(self, request, *args, **kwargs):
+        with transaction.atomic():
+            return super().update(request, *args, **kwargs)

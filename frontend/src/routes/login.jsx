@@ -19,13 +19,9 @@ import { toast } from "sonner";
 import { z } from "zod";
 import campusShowcase from "@/assets/landing/campus-showcase.jpg";
 import { AuthBrandMark } from "@/components/auth/AuthBrandMark";
-import { AUTH_ROLE_ICONS } from "@/components/auth/roleIcons";
-import { cn } from "@/lib/utils";
-import { DEMO_USERS, ROLE_META } from "@/mocks/users";
+import { ROLE_META } from "@/config/roles";
 import { authService } from "@/services/authService";
 import { useAuth } from "@/store/auth";
-
-const ROLES = Object.keys(ROLE_META);
 
 const LEFT_HIGHLIGHTS = [
   { icon: ArrowLeftRight, line1: "Direct &", line2: "Multi-Party Swaps" },
@@ -40,10 +36,6 @@ const RIGHT_HIGHLIGHTS = [
 ];
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (s) => {
-    const r = s["role"];
-    return typeof r === "string" && ROLES.includes(r) ? { role: r } : {};
-  },
   head: () => ({
     meta: [
       { title: "Login – LPU Hostel Exchange" },
@@ -56,12 +48,10 @@ export const Route = createFileRoute("/login")({
 const schema = z.object({
   identifier: z.string().trim().min(1, "Enter your email or registration number").max(120),
   password: z.string().min(6, "Password must be at least 6 characters").max(100),
-  role: z.enum(["STUDENT", "WARDEN", "CHIEF_WARDEN", "HOSTEL_ADMIN", "DEAN"]),
   remember: z.boolean(),
 });
 
 function LoginPage() {
-  const search = Route.useSearch();
   const navigate = useNavigate();
   const login = useAuth((s) => s.login);
   const [show, setShow] = useState(false);
@@ -70,34 +60,26 @@ function LoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { identifier: "", password: "", role: search.role ?? "STUDENT", remember: true },
+    defaultValues: { identifier: "", password: "", remember: true },
   });
-  const role = watch("role");
 
   const onSubmit = async (v) => {
     setServerError(null);
     try {
-      const res = await authService.login(v);
+      const res = await authService.login({
+        identifier: v.identifier,
+        password: v.password,
+      });
       login(res);
       toast.success(`Welcome, ${res.user.name}`);
-      navigate({ to: ROLE_META[res.user.role].home });
+      navigate({ to: ROLE_META[res.user.role]?.home ?? "/" });
     } catch (e) {
       const err = e;
       setServerError(Object.values(err).flat()[0] ?? "Login failed");
     }
-  };
-
-  const fill = (r) => {
-    const u = DEMO_USERS.find((d) => d.role === r);
-    setValue("role", r);
-    setValue("identifier", u.email);
-    setValue("password", u.password);
-    setServerError(null);
   };
 
   return (
@@ -183,7 +165,7 @@ function LoginPage() {
           <h1 className="text-3xl font-extrabold tracking-tight text-navy-900">Sign In</h1>
           <span className="mt-1.5 block h-0.5 w-8 rounded-full bg-lpu-orange" />
           <p className="mt-2.5 text-sm text-muted-foreground">
-            Choose your role and enter your credentials to continue.
+            Enter your university credentials—your portal role is authorized automatically.
           </p>
 
           {/* Form Card */}
@@ -192,34 +174,6 @@ function LoginPage() {
             className="mt-5 space-y-4 rounded-2xl border border-border/90 bg-card p-5 shadow-md sm:p-6"
             noValidate
           >
-            <div>
-              <span className="mb-2 block text-xs font-bold text-navy-900 sm:text-sm">
-                Select Your Role
-              </span>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                {ROLES.map((r) => {
-                  const Icon = AUTH_ROLE_ICONS[r];
-                  const active = role === r;
-                  return (
-                    <button
-                      type="button"
-                      key={r}
-                      onClick={() => setValue("role", r)}
-                      className={cn(
-                        "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center text-[11px] font-semibold leading-tight transition",
-                        active
-                          ? "border-lpu-orange bg-lpu-orange/10 text-lpu-orange shadow-xs"
-                          : "border-border bg-background text-navy-900/75 hover:border-navy-700/40 hover:text-navy-900",
-                      )}
-                    >
-                      <Icon className="size-4" />
-                      <span>{ROLE_META[r].label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             <div>
               <label
                 htmlFor="identifier"
@@ -312,11 +266,7 @@ function LoginPage() {
 
             <p className="text-center text-xs text-muted-foreground sm:text-sm">
               Don&apos;t have an account?{" "}
-              <Link
-                to="/register"
-                search={{ role }}
-                className="font-semibold text-brand-blue hover:underline"
-              >
+              <Link to="/register" className="font-semibold text-brand-blue hover:underline">
                 Create Account
               </Link>
             </p>
@@ -337,23 +287,6 @@ function LoginPage() {
                 </div>
               );
             })}
-          </div>
-
-          {/* Demo Accounts Quick-Fill */}
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-1.5">
-            <span className="text-[11px] font-semibold text-muted-foreground">
-              Demo (pass: demo123):
-            </span>
-            {ROLES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => fill(r)}
-                className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-navy-900 transition hover:border-lpu-orange hover:text-lpu-orange"
-              >
-                {ROLE_META[r].label}
-              </button>
-            ))}
           </div>
         </div>
       </div>

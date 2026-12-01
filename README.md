@@ -1,165 +1,127 @@
 <div align="center">
 
-<img src="frontend/src/assets/logos/lpu-wordmark.png" alt="Lovely Professional University" width="300" />
+<img src="frontend/src/assets/logos/lpu-wordmark.png" alt="Lovely Professional University" width="280" />
 
 # LPU Hostel Room Exchange & Multi-Party Swap Platform
 
-**An official, policy-validated portal for hostel room exchanges, multi-party rotations (3–5 students), warden approvals, and atomic bed occupancy updates.**
+**A simple, safe, and official web portal for Lovely Professional University (LPU) students and hostel staff to swap hostel rooms cleanly without confusion or manual paperwork.**
 
-[![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TanStack%20Start-61DAFB?logo=react&logoColor=white)](#tech-stack)
-[![Styling](https://img.shields.io/badge/UI-Tailwind%20CSS%20v4-38B2AC?logo=tailwind-css&logoColor=white)](#tech-stack)
-[![Backend](https://img.shields.io/badge/Backend-Django%206.1%20%2B%20DRF-092E20?logo=django&logoColor=white)](#tech-stack)
-[![Database](https://img.shields.io/badge/Database-PostgreSQL-4169E1?logo=postgresql&logoColor=white)](#tech-stack)
-[![Auth](https://img.shields.io/badge/Auth-SimpleJWT%20%2B%20Token%20Blacklist-F97316)](#backend-backendproject)
+![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TanStack%20Start-61DAFB?logo=react&logoColor=white)
+![Styling](https://img.shields.io/badge/Styling-Tailwind%20CSS%20v4-38B2AC?logo=tailwind-css&logoColor=white)
+![Backend](https://img.shields.io/badge/Backend-Django%206.1%20%2B%20DRF-092E20?logo=django&logoColor=white)
+![Database](https://img.shields.io/badge/Database-PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
 </div>
 
 ---
 
-## Overview
+## What This Project Does
 
-In university hostels, post-allocation room swaps often happen informally through chat groups and manual desk visits — causing occupancy records to drift out of date, eligibility rules to be skipped, and transfer histories to go unrecorded.
+Swapping hostel rooms through WhatsApp groups or paper forms often creates mistakes, broken occupancy records, and missing approvals.
 
-This platform provides **one auditable channel** for **Lovely Professional University (LPU)** hostel room exchanges:
-- **Students** submit exchange requests with room preferences and respond to swap proposals.
-- **Eligibility & Policy Engine** validates cooling-off periods, fee/disciplinary holds, and gender-block rules before matching.
-- **Matching Engine** detects both direct (`2-way`) swaps and multi-party (`3–5` student) rotation chains.
-- **Wardens & Chief Warden** review and approve accepted chains (intra-hostel vs cross-hostel).
-- **PostgreSQL Atomic Execution** locks beds in primary-key order and updates occupancy with an auditable transfer record.
+This portal fixes that by handling the whole room swap in **one official place**:
+
+1. **Checks Rules First:** Makes sure a student has cleared fees, has no disciplinary hold, waited the cooling-off days, and follows hostel gender rules.
+2. **Finds Direct & Group Swaps:** Finds **2-student swaps** (A ↔ B) as well as **3, 4, or 5-student rotation rings** (A → B → C → A).
+3. **Needs Everyone's "Yes":** Every student in the swap gets a proposal. If even one person declines or forgets before the deadline, the whole match cancels safely and no beds change.
+4. **Staff Approval:** Same-hostel swaps go to that hostel's **Warden**. Cross-hostel or escalated swaps go to the **Chief Warden**.
+5. **Updates Rooms Together:** PostgreSQL database locking updates all beds in one atomic step — either every bed moves together, or nothing changes. Every student gets a downloadable transfer receipt.
 
 ---
 
-## System Architecture
+## How a Room Swap Works
 
 ```mermaid
 flowchart LR
-    UI["React + TanStack Start UI (Port 8080)"]
-    API["Django REST Framework API (Port 8000)"]
-    AUTH["accounts app (JWT Auth + OTP Reset)"]
-    HOSTELS["hostels app (Hostels, Blocks, Rooms, Allocations)"]
-    EXCH["exchanges app (Policy, Cycle Engine, Atomic Swap) [Planned]"]
-    DB[("PostgreSQL (ACID + select_for_update)")]
-    CELERY["Celery Beat (Proposal Expiry Sweep) [Planned]"]
-
-    UI -->|"HTTPS / JSON + Bearer JWT"| API
-    API --> AUTH
-    API --> HOSTELS
-    API --> EXCH
-    AUTH --> DB
-    HOSTELS --> DB
-    EXCH --> DB
-    CELERY --> EXCH
+    S1["1. Student Creates Swap Request"] --> E["2. Eligibility Check"]
+    E --> M["3. Graph Match Found (2 to 5 Students)"]
+    M --> P["4. All Students Accept Proposal"]
+    P -->|"Same Hostel"| W["5a. Hostel Warden Approves"]
+    P -->|"Cross-Hostel / Escalated"| CW["5b. Chief Warden Approves"]
+    W --> DB["6. Rooms Updated + Receipt Saved"]
+    CW --> DB
 ```
 
 ---
 
-## Current Progress (What Is Built So Far)
+## The 4 User Roles
 
-### Frontend (`frontend/`)
-- **Landing Page (`/`):** Hero carousel, How It Works, Features, Roles & Permissions overview, Stats, FAQ accordion, Contact form, Navbar, and Footer.
-- **Authentication & Account Recovery:**
-  - `/login`: Role-aware Sign In (`Student`, `Warden`, `Chief Warden`, `Hostel Admin`, `Dean`), email or registration-number login, password toggle, and demo quick-fill.
-  - `/register`: Create Account page with a 3-image right-to-left campus/hostel carousel, synchronized motivational quotes, role-aware Hostel/Room validation, and Terms & Privacy drawer.
-  - `/forgot-password`: 4-step Account Recovery (`Email` → `6-digit OTP` with paste & resend countdown → `New Password` with live strength indicators → `Done`).
-- **Role-Guarded Dashboard Shells & Common Pages:**
-  - `/student`, `/warden`, `/chief-warden`, `/admin`, `/dean` protected by `DashboardLayout` and persisted Zustand auth store (`src/store/auth.js`).
-  - `/recommendations`: AI Room Finder powered by a TanStack Start server function (`src/lib/recommend.functions.js`) with pre-LLM gender-block filtering.
-  - `/profile`, `/notifications`, `/settings`, and `/unauthorized`.
-  - Configurable `USE_MOCK` API layer (`src/services/api.js`, `src/services/authService.js`) ready to switch between mock data and Django REST endpoints.
-
-### Backend (`backend/Project/`)
-- **Core Setup (`Project/`):** PostgreSQL configuration via `.env` (`python-dotenv`), CORS configured for `http://localhost:8080`, DRF + SimpleJWT with `token_blacklist`, and console email backend for local OTP testing.
-- **`accounts` App:**
-  - Custom `User` model (`email` login, `reg_no`, `role`, `phone_number`, `hostel`, `room`) and `PasswordResetOTP` model.
-  - Endpoints aligned with frontend auth payloads (`fullName`, `regNo`, `identifier`, JWT `access`/`refresh`, `user.name`):
-    - `POST /api/auth/register/`
-    - `POST /api/auth/login/` (email or `reg_no` + role check)
-    - `POST /api/auth/logout/` (refresh token blacklisting)
-    - `GET /api/auth/profile/`
-    - `POST /api/auth/password-reset/`, `POST /api/auth/password-reset/verify-otp/`, `POST /api/auth/password-reset/confirm/`
-  - Django Admin registration, initial migration (`0001_initial.py`), and `APITestCase` unit tests.
-- **`hostels` App:**
-  - Models: `Hostel` (`gender_policy`: `BOYS`/`GIRLS`/`COED`), `Block`, `Room`, and `RoomAllocation` (enforcing `one_active_room_per_student` partial unique constraint and room capacity limits).
-  - Role-based permissions (`hostels/permissions.py`), nested display serializer fields, query filtering (`?hostel=`, `?hostel_code=`, `?block=`, `?room_type=`, `?status=`, `?is_active=`), detail endpoints, initial migration (`0001_initial.py`), and `APITestCase` tests:
-    - `GET/POST /api/hostels/` & `GET/PATCH/DELETE /api/hostels/<id>/`
-    - `GET/POST /api/blocks/` & `GET/PATCH/DELETE /api/blocks/<id>/`
-    - `GET/POST /api/rooms/` & `GET/PATCH/DELETE /api/rooms/<id>/`
-    - `GET/POST /api/allocations/` & `GET/PATCH/DELETE /api/allocations/<id>/`
+| Role | What They Can Do |
+| --- | --- |
+| **Student** (`STUDENT`) | Check room & eligibility, create/edit/withdraw exchange requests, inspect matches, accept or decline proposals, check notifications, update account settings, and download transfer receipts. |
+| **Warden** (`WARDEN`) | View live occupancy and residents in **only their assigned hostel**, approve/reject intra-hostel swaps with remarks, or escalate cases to the Chief Warden. |
+| **Chief Warden** (`CHIEF_WARDEN`) | Monitor campus-wide occupancy, approve cross-hostel swaps and escalated proposals, track warden decision activity, and inspect analytics. |
+| **Hostel Admin** (`HOSTEL_ADMIN`) | Create/manage user accounts across all 4 roles, add hostels/blocks/rooms, assign or release beds, configure exchange rules (cooling-off days, max cycle 3–5, fee/disciplinary checks), trigger matching, and read audit logs. |
 
 ---
 
-## User Roles & Permissions
+## Main Features Included
 
-| Role | Code | Responsibilities |
-| --- | --- | --- |
-| **Student** | `STUDENT` | Create/withdraw exchange requests, accept or decline swap proposals, view personal allocations & transfer records |
-| **Warden** | `WARDEN` | Manage room allocations and approve/reject intra-hostel exchange proposals with remarks |
-| **Chief Warden** | `CHIEF_WARDEN` | Oversee and approve cross-hostel exchange chains and monitor warden approvals |
-| **Hostel Admin** | `HOSTEL_ADMIN` | Configure hostels, blocks, rooms, policies (cooling-off, proposal validity, chain length), and user roles |
-| **Dean of Student Welfare** | `DEAN` | Read-only analytics on exchange volume, match rates, turnaround time, and approval patterns |
+- **Security & Auth:** Email + registration-number login, JWT access/refresh tokens with server-side logout blacklisting, 6-digit email OTP verification on sign-up and password reset, OTP failed-attempt lockout, and login/OTP rate limiting.
+- **Student Workflow:** Student dashboard, AI Room Finder (`/recommendations`), eligibility status checker, create/edit/withdraw requests, live match finder, multi-party proposal acceptance, notifications + email alerts, and transfer PDF/HTML/CSV receipts.
+- **Staff & Admin Tools:** Role-scoped dashboards, occupancy ledger, approval queue + approval history, cross-hostel manager, warden decision monitor, live 7-day & cycle analytics charts, CSV exports, user/hostel/room CRUD, and immutable audit logs.
+- **Contact & Account Settings:** Contact page (`/contact`) sending inquiries directly to Chief Warden and Hostel Admin dashboards + branded emails, plus full Account Settings (`/settings`) where users edit contact info, change passwords, and save email notification preferences in PostgreSQL.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies |
+| Part | Tools Used |
 | --- | --- |
-| **Frontend** | React 19, TanStack Start, TanStack Router, TanStack Query, Zustand, React Hook Form, Zod, Axios, Tailwind CSS v4, Lucide Icons |
-| **Backend** | Python 3.13, Django 6.1, Django REST Framework, SimpleJWT (`token_blacklist`), `django-cors-headers`, `python-dotenv` |
-| **Database** | PostgreSQL (`psycopg` + `psycopg-binary`) |
-| **Async / Testing** | Vitest, ESLint, Prettier (Frontend); Django `APITestCase` / `TransactionTestCase`, Celery Beat *(planned for expiry sweep)* |
+| **Frontend** | React 19, Vite 8, TanStack Start & Router, TanStack Query, Zustand, Tailwind CSS v4, Axios, Sonner |
+| **Backend** | Python 3.13+, Django 6.1, Django REST Framework, SimpleJWT (`token_blacklist`) |
+| **Database** | PostgreSQL (`psycopg` with row-level `select_for_update` locks) |
+| **Testing** | Django `APITestCase` & `TransactionTestCase` (40 tests), Vitest (6 tests), ESLint, Prettier |
 
 ---
 
-## Repository Structure
+## Project Folders
 
 ```text
 Project/
 ├── backend/
 │   ├── Project/
-│   │   ├── Project/          # Django settings, root URLs, ASGI/WSGI
-│   │   ├── accounts/         # Custom User, JWT auth, OTP password reset, tests
-│   │   ├── hostels/          # Hostel, Block, Room, RoomAllocation APIs, permissions, tests
-│   │   ├── .env.example      # Environment variable template
+│   │   ├── Project/          # Django settings, URLs, WSGI/ASGI
+│   │   ├── accounts/         # Custom User, 4 roles, JWT auth, OTP reset, user settings
+│   │   ├── hostels/          # Hostels, blocks, rooms, bed allocations & locking
+│   │   ├── policies/         # Global rules (cycle length, cooling-off, holds)
+│   │   ├── notifications/    # In-app inbox, contact inquiry emails & alerts
+│   │   ├── exchanges/        # Eligibility, cycle matching engine, approvals, transfers, audit logs
+│   │   ├── .env.example      # Sample environment file
 │   │   └── manage.py
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── assets/           # LPU logos, campus & hostel images
-│   │   ├── components/       # Landing, auth, dashboard, and UI primitives
-│   │   ├── config/           # Brand configuration
-│   │   ├── lib/              # Utilities & AI recommendation server function
-│   │   ├── mocks/            # Mock users and exchange listings
-│   │   ├── routes/           # File-based TanStack routes
-│   │   ├── services/         # API client & auth service (USE_MOCK switch)
-│   │   ├── store/            # Persisted Zustand auth store
-│   │   └── test/             # Vitest routing tests
-│   ├── AGENTS.md
+│   │   ├── components/       # Landing, auth, dashboards, exchange UI & shared components
+│   │   ├── config/           # Brand logos and role routes
+│   │   ├── lib/              # Helpers, CSV export, auth profile sync, AI finder
+│   │   ├── routes/           # App pages (/student, /warden, /chief-warden, /admin, /settings, etc.)
+│   │   ├── services/         # Axios REST API calls to Django
+│   │   ├── store/            # Persisted auth store
+│   │   └── test/             # Vitest route checks
 │   └── package.json
 └── README.md
 ```
 
 ---
 
-## Getting Started
+## How to Run Locally
 
-### Prerequisites
-- **Node.js** & **npm**
-- **Python 3.13+**
-- **PostgreSQL** (running locally)
+### 1. Start the Backend (Django + PostgreSQL)
 
-### 1. Backend Setup (`backend/`)
+Open a terminal inside `backend/`:
 
-```cmd
-cd backend
+```powershell
 python -m venv venv
-venv\Scripts\activate
+.\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-Create `backend/Project/.env` (use `backend/Project/.env.example` as a template) with your PostgreSQL credentials:
+Copy `backend/Project/.env.example` to `backend/Project/.env` and fill in your PostgreSQL password and `SECRET_KEY` (leave `EMAIL_HOST_USER` empty if you just want OTP/alerts printed in the terminal):
 
 ```env
+SECRET_KEY=change-this-to-a-long-random-secret
+DEBUG=True
 DB_NAME=hostel_exchange
 DB_USER=postgres
 DB_PASSWORD=your_postgres_password
@@ -167,78 +129,55 @@ DB_HOST=localhost
 DB_PORT=5432
 ```
 
-Run migrations and start the Django server:
+Run database setup and start Django (`http://localhost:8000`):
 
-```cmd
+```powershell
 cd Project
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
 ```
 
-The backend API will run at `http://localhost:8000`.
+### 2. Start the Frontend (React + Vite)
 
-### 2. Frontend Setup (`frontend/`)
+Open a second terminal inside `frontend/`:
 
-```cmd
-cd frontend
+```powershell
 npm install
 npm run dev
 ```
 
-The frontend will run at `http://localhost:8080`.
+Open `http://localhost:8080` in your browser.
+*(If your backend runs on a different URL, set `VITE_API_BASE_URL` inside `frontend/.env`.)*
 
-- By default, the frontend runs with `USE_MOCK = true` (demo credentials shown on `/login`).
-- To connect to the live Django API, create `frontend/.env`:
+---
 
-```env
-VITE_USE_MOCK=false
-VITE_API_BASE_URL=http://localhost:8000
+## Running Tests & Checks
+
+### Backend Tests (from `backend/Project/`)
+
+```powershell
+..\venv\Scripts\python.exe manage.py check
+..\venv\Scripts\python.exe manage.py test accounts hostels notifications policies exchanges --verbosity=2
 ```
 
-### 3. Running Checks & Tests
+Includes security/OTP tests, 4-role permission checks, 2–5 student cycle matching (`< 5s` benchmark over 2,000 requests), atomic rollback, and multi-threaded concurrent approval tests (`40` tests total).
 
-```cmd
-# Frontend (from frontend/)
+### Frontend Checks (from `frontend/`)
+
+```powershell
+npm run build
 npm run lint
 npm test
-npm run build
-
-# Backend (from backend/Project/)
-python manage.py check
-python manage.py test accounts hostels
 ```
 
 ---
 
-## Roadmap
+## Quick Portal Pages Reference
 
-### Phase 1 — Foundation, Branding & Authentication *(Completed)*
-- [x] Landing page, LPU brand tokens (`styles.css`), and responsive navigation
-- [x] `/login`, `/register` (3-image right-to-left carousel + motivational quotes), and 4-step `/forgot-password` OTP flow
-- [x] Role-guarded dashboard shells (`/student`, `/warden`, `/chief-warden`, `/admin`, `/dean`) and AI Room Finder (`/recommendations`)
-- [x] Django `accounts` app (`User`, JWT login/register/logout/profile, OTP password reset, CORS, PostgreSQL config)
-
-### Phase 2 — Hostel Inventory & Occupancy Core *(Completed)*
-- [x] `Hostel`, `Block`, `Room`, and `RoomAllocation` models with gender-policy and active-allocation constraints
-- [x] Role-based CRUD permissions, query filters, capacity checks, and unit tests in `hostels`
-
-### Phase 3 — Exchange Requests & Policy Validation *(Next)*
-- [ ] Create `exchanges` app with `PolicyRule` and `ExchangeRequest` models (M1 & M2)
-- [ ] Eligibility validation service: cooling-off period, fee clearance, disciplinary holds, and gender-block enforcement
-- [ ] Request creation, editing, withdrawal, and filtering APIs (`/api/exchange-requests/`)
-
-### Phase 4 — Cycle Matching Engine & Multi-Party Proposals *(Planned)*
-- [ ] Directed request-graph cycle detection bounded to length 2–5 (`< 5s` over `2,000` open requests) (M3)
-- [ ] `ExchangeProposal` & `ProposalParticipant` models with all-or-nothing acceptance (`/api/proposals/`, `/api/proposals/:id/respond/`) (M4)
-- [ ] Celery Beat periodic task to auto-expire stale proposals using `expires_at`
-
-### Phase 5 — Approval Workflow & Atomic Occupancy Swap *(Planned)*
-- [ ] `Approval`, `TransferRecord`, and `AuditEntry` models (M5, M6, M7)
-- [ ] Warden (intra-hostel) and Chief Warden (cross-hostel) approval workflow (`/api/proposals/:id/approve/`, `/api/transfers/`)
-- [ ] Deadlock-free atomic swap using `transaction.atomic()` + `select_for_update()` sorted by primary key
-- [ ] Multi-threaded `TransactionTestCase` concurrency tests proving zero occupancy corruption on overlapping approvals
-
-### Phase 6 — Full Dashboard Integration & Analytics *(Planned)*
-- [ ] Connect Student (`Create Request`, `My Requests`, `Matches`, `Proposals`, `Transfers`), Warden (`Approval Queue`, `Occupancy`), Admin (`Policies`, `Hostels/Rooms`), and Dean (`Analytics`, `Reports`) pages to live Django APIs (`VITE_USE_MOCK=false`)
-- [ ] Notifications & email alerts for proposal matches, countdowns, approvals, and completed transfers
+- **Public:** `/` (Home), `/contact`, `/login`, `/register`, `/forgot-password`
+- **Student:** `/student`, `/my-room`, `/create-request`, `/student-requests`, `/matches`, `/proposals`, `/exchange-history`, `/transfer-records`, `/recommendations`
+- **Warden:** `/warden`, `/approvals`, `/occupancy`, `/approval-history`, `/transfer-records`
+- **Chief Warden:** `/chief-warden`, `/cross-hostel`, `/approvals`, `/warden-activity`, `/analytics`
+- **Hostel Admin:** `/admin`, `/policies`, `/admin-hostels`, `/admin-rooms`, `/admin-users`, `/admin-settings`
+- **Shared Account Pages:** `/notifications`, `/profile`, `/settings`

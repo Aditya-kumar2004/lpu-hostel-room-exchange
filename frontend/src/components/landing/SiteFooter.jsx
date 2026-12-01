@@ -6,7 +6,6 @@ import {
   Crown,
   Facebook,
   FileText,
-  GraduationCap,
   Headphones,
   Heart,
   HelpCircle,
@@ -44,7 +43,6 @@ const PORTAL_LINKS = [
   { label: "Warden Login", role: "WARDEN", icon: ShieldCheck },
   { label: "Chief Warden Login", role: "CHIEF_WARDEN", icon: Crown },
   { label: "Hostel Admin Login", role: "HOSTEL_ADMIN", icon: Monitor },
-  { label: "Dean Login", role: "DEAN", icon: GraduationCap },
 ];
 
 const RESOURCE_LINKS = [

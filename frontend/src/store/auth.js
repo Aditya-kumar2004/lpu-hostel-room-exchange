@@ -9,6 +9,8 @@ export const useAuth = create(
       access: null,
       refresh: null,
       login: ({ user, access, refresh }) => set({ user, access, refresh }),
+      setTokens: ({ access, refresh }) => set((s) => ({ access, refresh: refresh ?? s.refresh })),
+      setUser: (user) => set({ user }),
       logout: () => set({ user: null, access: null, refresh: null }),
     }),
     {
@@ -21,5 +23,7 @@ export const useAuth = create(
 
 configureApi({
   getToken: () => useAuth.getState().access,
+  getRefreshToken: () => useAuth.getState().refresh,
+  onTokenRefresh: (tokens) => useAuth.getState().setTokens(tokens),
   onUnauthorized: () => useAuth.getState().logout(),
 });

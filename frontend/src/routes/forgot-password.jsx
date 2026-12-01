@@ -15,12 +15,13 @@ import {
   ShieldCheck,
   Zap,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import campusShowcase from "@/assets/landing/campus-showcase.jpg";
 import { AuthBrandMark } from "@/components/auth/AuthBrandMark";
 import { AuthShowcaseFrame } from "@/components/auth/AuthShowcaseFrame";
+import { OtpDigitInput } from "@/components/auth/OtpDigitInput";
 import { cn } from "@/lib/utils";
 import { authService } from "@/services/authService";
 
@@ -121,17 +122,11 @@ function ForgotPasswordPage() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const otpRefs = useRef([]);
-
   useEffect(() => {
     if (step !== 1 || secondsLeft <= 0) return;
     const timer = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(timer);
   }, [step, secondsLeft]);
-
-  useEffect(() => {
-    if (step === 1) otpRefs.current[0]?.focus();
-  }, [step]);
 
   async function sendCode(targetEmail) {
     const res = await authService.requestPasswordReset(targetEmail);
@@ -169,48 +164,6 @@ function ForgotPasswordPage() {
     }
   }
 
-  function handleOtpChange(idx, rawValue) {
-    const cleaned = rawValue.replace(/\D/g, "");
-    if (!cleaned) {
-      setOtpDigits((prev) => prev.map((d, i) => (i === idx ? "" : d)));
-      return;
-    }
-    if (cleaned.length > 1) {
-      const next = [...otpDigits];
-      for (let i = 0; i < cleaned.length && idx + i < 6; i += 1) {
-        next[idx + i] = cleaned[i];
-      }
-      setOtpDigits(next);
-      otpRefs.current[Math.min(idx + cleaned.length, 5)]?.focus();
-      setError(null);
-      return;
-    }
-    setOtpDigits((prev) => prev.map((d, i) => (i === idx ? cleaned : d)));
-    setError(null);
-    if (idx < 5) otpRefs.current[idx + 1]?.focus();
-  }
-
-  function handleOtpKeyDown(idx, e) {
-    if (e.key === "Backspace" && !otpDigits[idx] && idx > 0) {
-      setOtpDigits((prev) => prev.map((d, i) => (i === idx - 1 ? "" : d)));
-      otpRefs.current[idx - 1]?.focus();
-    } else if (e.key === "ArrowLeft" && idx > 0) {
-      otpRefs.current[idx - 1]?.focus();
-    } else if (e.key === "ArrowRight" && idx < 5) {
-      otpRefs.current[idx + 1]?.focus();
-    }
-  }
-
-  function handleOtpPaste(e) {
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (!pasted) return;
-    e.preventDefault();
-    const next = Array.from({ length: 6 }, (_, i) => pasted[i] ?? "");
-    setOtpDigits(next);
-    setError(null);
-    otpRefs.current[Math.min(pasted.length, 6) - 1]?.focus();
-  }
-
   async function handleOtpSubmit(e) {
     e.preventDefault();
     const code = otpDigits.join("");
@@ -238,7 +191,6 @@ function ForgotPasswordPage() {
     try {
       await sendCode(email);
       setOtpDigits(Array(6).fill(""));
-      otpRefs.current[0]?.focus();
     } catch (err) {
       setError(Object.values(err).flat()[0] ?? "Could not resend code");
     } finally {
@@ -417,29 +369,14 @@ function ForgotPasswordPage() {
                   }
                 />
 
-                <div
-                  className="grid grid-cols-6 gap-2 sm:gap-2.5"
-                  onPaste={handleOtpPaste}
-                  aria-label="6-digit verification code"
-                >
-                  {otpDigits.map((digit, idx) => (
-                    <input
-                      key={idx}
-                      ref={(el) => {
-                        otpRefs.current[idx] = el;
-                      }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      autoComplete={idx === 0 ? "one-time-code" : "off"}
-                      aria-label={`Digit ${idx + 1}`}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(idx, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="h-12 w-full rounded-xl border border-input bg-background text-center text-lg font-bold text-navy-900 transition focus:border-lpu-orange focus:outline-hidden focus:ring-2 focus:ring-lpu-orange/25"
-                    />
-                  ))}
-                </div>
+                <OtpDigitInput
+                  digits={otpDigits}
+                  autoFocus
+                  onChange={(next) => {
+                    setOtpDigits(next);
+                    if (error) setError(null);
+                  }}
+                />
 
                 <p className="text-center text-xs text-muted-foreground sm:text-sm">
                   Didn&apos;t receive the code?{" "}

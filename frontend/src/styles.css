@@ -195,11 +195,6 @@ body {
     transform: scaleX(1);
   }
 }
-@keyframes dash {
-  to {
-    stroke-dashoffset: -24;
-  }
-}
 @keyframes fade-up {
   from {
     opacity: 0;
@@ -216,13 +211,4 @@ body {
 }
 @utility animate-fade-up {
   animation: fade-up 0.7s ease-out both;
-}
-@utility animate-dash {
-  animation: dash 1s linear infinite;
-}
-
-@media print {
-  .no-print {
-    display: none !important;
-  }
 }
