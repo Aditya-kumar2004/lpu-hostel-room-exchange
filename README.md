@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/src/assets/logos/lpu-wordmark.png" alt="Lovely Professional University" width="280" />
+<img src="frontend/src/assets/logos/lpu-wordmark-white.png" alt="Lovely Professional University" width="300" />
 
 # LPU Hostel Room Exchange & Multi-Party Swap Platform
 
