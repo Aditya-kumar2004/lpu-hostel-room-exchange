@@ -453,20 +453,19 @@ class ApprovalService:
 
         now = timezone.now()
         with transaction.atomic():
+            locked_req = ExchangeRequest.objects.select_for_update().filter(pk=request_id).first()
+            if locked_req is None:
+                raise NotFound("Exchange request not found.")
             req = (
-                ExchangeRequest.objects.select_for_update()
-                .select_related(
+                ExchangeRequest.objects.select_related(
                     "student",
                     "current_room__block__hostel",
                     "desired_room__block__hostel",
                     "preferred_hostel",
                     "preferred_block__hostel",
                 )
-                .filter(pk=request_id)
-                .first()
+                .get(pk=locked_req.pk)
             )
-            if req is None:
-                raise NotFound("Exchange request not found.")
 
             if is_warden_only(actor):
                 touched_hostels = {req.current_room.block.hostel.code}
@@ -532,18 +531,17 @@ class ApprovalService:
         policy = PolicyConfig.get_active()
         now = timezone.now()
         with transaction.atomic():
+            locked_req = ExchangeRequest.objects.select_for_update().filter(pk=request_id).first()
+            if locked_req is None:
+                raise NotFound("Exchange request not found.")
             req = (
-                ExchangeRequest.objects.select_for_update()
-                .select_related(
+                ExchangeRequest.objects.select_related(
                     "student",
                     "current_room__block__hostel",
                     "desired_room__block__hostel",
                 )
-                .filter(pk=request_id)
-                .first()
+                .get(pk=locked_req.pk)
             )
-            if req is None:
-                raise NotFound("Exchange request not found.")
 
             src_hostel = req.current_room.block.hostel
             if not warden_can_manage_hostel(actor, src_hostel.code):
@@ -586,10 +584,12 @@ class ApprovalService:
             if dst_room is None or not dst_room.is_active or not dst_room.block.hostel.is_active:
                 raise ValidationError({"detail": ["Target desired room is inactive or missing."]})
 
-            occ_count = (
-                RoomAllocation.objects.select_for_update()
-                .filter(room_id=dst_room.id, status=RoomAllocation.AllocationStatus.ACTIVE)
-                .count()
+            occ_count = len(
+                list(
+                    RoomAllocation.objects.select_for_update()
+                    .filter(room_id=dst_room.id, status=RoomAllocation.AllocationStatus.ACTIVE)
+                    .values_list("id", flat=True)
+                )
             )
             if occ_count >= dst_room.capacity:
                 raise ValidationError(
