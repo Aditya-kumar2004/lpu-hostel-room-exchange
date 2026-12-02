@@ -33,13 +33,13 @@ This portal fixes that by handling the whole room swap in **one official place**
 
 ```mermaid
 flowchart LR
-    S1["1. Student Creates Swap Request"] --> E["2. Eligibility Check"]
+    S1["1. Student Creates Swap Request"] --> E["2. Eligibility & Match Engine"]
     E --> M["3. Graph Match Found (2 to 5 Students)"]
     M --> P["4. All Students Accept Proposal"]
     P -->|"Same Hostel"| W["5a. Hostel Warden Approves"]
-    P -->|"Cross-Hostel / Escalated"| CW["5b. Chief Warden Approves"]
-    W --> DB["6. Rooms Updated + Receipt Saved"]
-    CW --> DB
+    W --> CW["6. Chief Warden Final Approval"]
+    P -->|"Cross-Hostel"| CW
+    CW --> DB["7. Rooms Updated + Notifications + Receipt"]
 ```
 
 ---
@@ -48,9 +48,9 @@ flowchart LR
 
 | Role | What They Can Do |
 | --- | --- |
-| **Student** (`STUDENT`) | Check room & eligibility, create/edit/withdraw exchange requests, inspect matches, accept or decline proposals, check notifications, update account settings, and download transfer receipts. |
-| **Warden** (`WARDEN`) | View live occupancy and residents in **only their assigned hostel**, approve/reject intra-hostel swaps with remarks, or escalate cases to the Chief Warden. |
-| **Chief Warden** (`CHIEF_WARDEN`) | Monitor campus-wide occupancy, approve cross-hostel swaps and escalated proposals, track warden decision activity, and inspect analytics. |
+| **Student** (`STUDENT`) | Check room & eligibility, create/edit/withdraw exchange requests, inspect matches, accept or decline proposals, receive Chief Warden approval alerts & automatic room updates, and download transfer receipts. |
+| **Warden** (`WARDEN`) | View live occupancy, residents, and student exchange requests in **only their assigned hostel**, approve intra-hostel swaps to forward to Chief Warden (or reject/escalate with remarks), and inspect full approval history & notifications. |
+| **Chief Warden** (`CHIEF_WARDEN`) | Monitor campus-wide occupancy, give final approval/rejection on Warden-approved and cross-hostel swaps, track warden decision activity, and inspect analytics. |
 | **Hostel Admin** (`HOSTEL_ADMIN`) | Create/manage user accounts across all 4 roles, add hostels/blocks/rooms, assign or release beds, configure exchange rules (cooling-off days, max cycle 3–5, fee/disciplinary checks), trigger matching, and read audit logs. |
 
 ---
@@ -170,6 +170,17 @@ npm run build
 npm run lint
 npm test
 ```
+
+---
+
+## Cloud Deployment (Vercel + Render)
+
+This repository is pre-configured for split production hosting:
+
+- **Frontend → Vercel** (`frontend/vercel.json`, TanStack Start + Nitro Build Output API v3)
+- **Backend + Database → Render** (`render.yaml`, `backend/build.sh`, Gunicorn, WhiteNoise, `dj-database-url`, `/api/health/`)
+
+See **[DEPLOYMENT.md](DEPLOYMENT.md)** for the full step-by-step setup guide, environment variables, and post-deploy instructions.
 
 ---
 

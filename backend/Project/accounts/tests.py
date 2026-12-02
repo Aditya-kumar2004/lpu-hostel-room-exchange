@@ -757,5 +757,13 @@ class SecurityAndPhase1AuthTests(APITestCase):
             ).exists()
         )
 
+    def test_health_check_endpoint_returns_ok_unauthenticated(self):
+        self.client.force_authenticate(user=None)
+        for route_name in ("api-root", "api-health"):
+            res = self.client.get(reverse(route_name))
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            self.assertEqual(res.data["status"], "ok")
+            self.assertEqual(res.data["database"], "connected")
+
 
 
