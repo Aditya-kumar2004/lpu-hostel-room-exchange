@@ -193,6 +193,7 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
 
     fullName = serializers.CharField(write_only=True, required=False, allow_blank=False)
     mobile = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    regNo = serializers.CharField(write_only=True, required=False, allow_blank=True)
     notification_preferences = serializers.DictField(
         child=serializers.BooleanField(),
         required=False,
@@ -206,8 +207,22 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
             'last_name',
             'phone_number',
             'mobile',
+            'regNo',
             'notification_preferences',
         ]
+
+    def validate_regNo(self, value):
+        cleaned = (value or '').strip().upper()
+        if not cleaned:
+            return ''
+        if self.instance and self.instance.reg_no and cleaned != self.instance.reg_no.upper():
+            raise serializers.ValidationError('Registration number is already verified and cannot be changed.')
+        qs = User.objects.filter(reg_no__iexact=cleaned)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError('An account with this registration number already exists.')
+        return cleaned
 
     def validate_notification_preferences(self, value):
         allowed = set(User.DEFAULT_NOTIFICATION_PREFERENCES.keys())
@@ -221,6 +236,7 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         full_name = validated_data.pop('fullName', None)
         mobile = validated_data.pop('mobile', None)
+        reg_no = validated_data.pop('regNo', None)
         prefs = validated_data.pop('notification_preferences', None)
 
         if full_name is not None:
@@ -239,6 +255,9 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
             instance.phone_number = validated_data['phone_number'].strip()
 
         update_fields = ['first_name', 'last_name', 'phone_number']
+        if reg_no is not None and not instance.reg_no and reg_no:
+            instance.reg_no = reg_no
+            update_fields.append('reg_no')
         if prefs is not None:
             merged = instance.get_notification_preferences()
             merged.update(prefs)

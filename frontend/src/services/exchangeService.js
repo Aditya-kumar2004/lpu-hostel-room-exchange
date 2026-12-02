@@ -19,6 +19,9 @@ export const exchangeService = {
   async withdrawRequest(id) {
     return (await api.post(`/api/exchanges/requests/${id}/withdraw/`)).data;
   },
+  async rejectOpenRequest(id, payload) {
+    return (await api.post(`/api/exchanges/requests/${id}/reject/`, payload)).data;
+  },
   async runMatchingEngine(payload = { dry_run: false }) {
     return (await api.post("/api/exchanges/matching/run/", payload)).data;
   },

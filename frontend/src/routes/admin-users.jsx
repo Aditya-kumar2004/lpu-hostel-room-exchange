@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   CheckCircle2,
+  Eye,
+  EyeOff,
   Loader2,
   Power,
   Search,
@@ -140,6 +142,8 @@ function AdminUsersPage() {
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [createErr, setCreateErr] = useState(null);
   const [newUser, setNewUser] = useState({
     fullName: "",
     email: "",
@@ -187,6 +191,7 @@ function AdminUsersPage() {
     mutationFn: (payload) => authService.createUser(payload),
     onSuccess: (created) => {
       toast.success(`Created ${created.role} account for ${created.email}.`);
+      setCreateErr(null);
       setNewUser({
         fullName: "",
         email: "",
@@ -200,7 +205,11 @@ function AdminUsersPage() {
       queryClient.invalidateQueries({ queryKey: ["admin-users-directory"] });
       queryClient.invalidateQueries({ queryKey: ["admin-allocations-active"] });
     },
-    onError: (err) => toast.error(extractApiError(err, "Failed to create account.")),
+    onError: (err) => {
+      const msg = extractApiError(err, "Failed to create account.");
+      setCreateErr(msg);
+      toast.error(msg);
+    },
   });
 
   const updateMutation = useMutation({
@@ -215,13 +224,18 @@ function AdminUsersPage() {
   const handleCreateUser = (e) => {
     e.preventDefault();
     if (!newUser.fullName.trim() || !newUser.email.trim() || !newUser.password) {
-      toast.error("Full name, email, and initial password are required.");
+      const msg = "Full name, email, and initial password are required.";
+      setCreateErr(msg);
+      toast.error(msg);
       return;
     }
     if (newUser.role === "WARDEN" && !newUser.hostel) {
-      toast.error("Warden accounts must specify an assigned hostel.");
+      const msg = "Warden accounts must specify an assigned hostel.";
+      setCreateErr(msg);
+      toast.error(msg);
       return;
     }
+    setCreateErr(null);
     createMutation.mutate({
       ...newUser,
       fullName: newUser.fullName.trim(),
@@ -290,6 +304,12 @@ function AdminUsersPage() {
             <h2 className="text-sm font-bold text-navy-900">Create Portal Account</h2>
           </div>
 
+          {createErr && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
+              {createErr}
+            </div>
+          )}
+
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             <input
               value={newUser.fullName}
@@ -345,13 +365,23 @@ function AdminUsersPage() {
               placeholder="Room No. (Students auto-link)"
               className="rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
             />
-            <input
-              type="password"
-              value={newUser.password}
-              onChange={(e) => setNewUser((s) => ({ ...s, password: e.target.value }))}
-              placeholder="Temporary Password (min 8 chars)"
-              className="rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
-            />
+            <div className="relative">
+              <input
+                type={showPw ? "text" : "password"}
+                value={newUser.password}
+                onChange={(e) => setNewUser((s) => ({ ...s, password: e.target.value }))}
+                placeholder="Temporary Password (min 8 chars)"
+                className="w-full rounded-xl border border-input bg-background py-2 pr-9 pl-3 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPw((v) => !v)}
+                aria-label="Toggle temporary password visibility"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-navy-900"
+              >
+                {showPw ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+              </button>
+            </div>
           </div>
 
           <div className="flex justify-end">

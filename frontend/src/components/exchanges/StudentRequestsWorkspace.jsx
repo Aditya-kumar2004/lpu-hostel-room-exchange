@@ -151,17 +151,25 @@ export function StudentRequestsWorkspace({ focusCreate = false }) {
         : exchangeService.createRequest(payload),
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ["my-exchange-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["exchange-proposals"] });
       queryClient.invalidateQueries({ queryKey: ["my-eligibility"] });
-      toast.success(
-        editingId
-          ? `Updated exchange request ${saved.request_code}.`
-          : `Created exchange request ${saved.request_code}.`,
-      );
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      if (saved.active_proposal) {
+        toast.success(
+          `Request ${saved.request_code} matched (${saved.active_proposal.proposal_code})! Accept in My Proposals to send to your Warden.`,
+        );
+      } else {
+        toast.success(
+          editingId
+            ? `Updated exchange request ${saved.request_code}.`
+            : `Created exchange request ${saved.request_code}. Your Hostel Warden has been notified.`,
+        );
+      }
       setEditingId(null);
       setForm(EMPTY_FORM);
       setPreviewResult(null);
       if (focusCreate) {
-        navigate({ to: "/student-requests" });
+        navigate({ to: saved.active_proposal ? "/proposals" : "/student-requests" });
       }
     },
     onError: (err) => {
@@ -490,6 +498,9 @@ export function StudentRequestsWorkspace({ focusCreate = false }) {
                   <option value="">All Statuses</option>
                   <option value="OPEN">Open</option>
                   <option value="MATCHED">Matched</option>
+                  <option value="PENDING_APPROVAL">Pending Approval</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="REJECTED">Rejected</option>
                   <option value="WITHDRAWN">Withdrawn</option>
                   <option value="EXPIRED">Expired</option>
                 </select>
@@ -552,13 +563,13 @@ export function StudentRequestsWorkspace({ focusCreate = false }) {
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
                       {req.active_proposal ? (
                         <Link
-                          to="/matches"
+                          to="/proposals"
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-lpu-orange hover:underline"
                         >
                           <GitCompareArrows className="size-3.5" />
                           <span>
-                            In {req.active_proposal.proposal_code} (
-                            {req.active_proposal.proposal_type})
+                            {req.active_proposal.proposal_code} (
+                            {req.active_proposal.proposal_status.replaceAll("_", " ")}) → Review
                           </span>
                         </Link>
                       ) : (

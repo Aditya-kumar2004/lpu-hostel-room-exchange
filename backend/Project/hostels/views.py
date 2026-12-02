@@ -164,7 +164,10 @@ class RoomAllocationListCreateView(generics.ListCreateAPIView):
         status_filter = self.request.query_params.get("status")
         room_id = self.request.query_params.get("room")
         hostel_id = self.request.query_params.get("hostel")
+        mine_only = (self.request.query_params.get("mine") or "").strip().lower()
 
+        if mine_only in {"1", "true", "yes"}:
+            queryset = queryset.filter(student=self.request.user)
         if status_filter:
             queryset = queryset.filter(status=status_filter.upper())
         if room_id:

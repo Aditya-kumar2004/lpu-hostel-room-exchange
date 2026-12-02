@@ -179,10 +179,15 @@ class TransferExecutionService:
         ]
         RoomAllocation.objects.bulk_create(new_allocs)
 
+        approver_name = f"{approver.first_name} {approver.last_name}".strip() or approver.email
+        approver_role_label = (
+            "Chief Warden" if getattr(approver, "role", "") == "CHIEF_WARDEN" else "Hostel Warden"
+        )
         transfer_records = []
         transfer_notifs = []
         for p in participants:
             student = users_map[p.student_id]
+            student_name = f"{student.first_name} {student.last_name}".strip() or student.email
             src_room = rooms_map[p.from_room_id]
             dst_room = rooms_map[p.to_room_id]
 
@@ -216,8 +221,10 @@ class TransferExecutionService:
                     category=Notification.Category.EXCHANGE_TRANSFER,
                     title=f"Room Transfer Completed ({tr_code})",
                     message=(
-                        f"Your room allocation has moved from {src_room.block.hostel.code} Room {src_room.room_number} "
-                        f"to {dst_room.block.hostel.code} Room {dst_room.room_number} under proposal {proposal.proposal_code}."
+                        f"{student_name} ({p.exchange_request.request_code}): room moved from "
+                        f"{src_room.block.hostel.code} Room {src_room.room_number} to "
+                        f"{dst_room.block.hostel.code} Room {dst_room.room_number} "
+                        f"(approved by {approver_role_label} {approver_name}, {proposal.proposal_code})."
                     ),
                 )
             )

@@ -63,6 +63,7 @@ function ProfilePage() {
   const [editMode, setEditMode] = useState(null); // "profile" | "contact" | null
   const [fullName, setFullName] = useState("");
   const [mobile, setMobile] = useState("");
+  const [regNo, setRegNo] = useState("");
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileErr, setProfileErr] = useState(null);
 
@@ -93,16 +94,21 @@ function ProfilePage() {
   const { data: allocations } = useQuery({
     queryKey: ["my-allocations", user?.id],
     queryFn: () => hostelService.listMyAllocations(),
-    enabled: Boolean(user),
+    enabled: Boolean(user) && user?.role === "STUDENT",
     retry: false,
   });
 
   const displayUser = liveProfile ? { ...user, ...liveProfile } : user;
-  const activeAllocation = Array.isArray(allocations) ? allocations[0] : null;
+  const isStudent = displayUser?.role === "STUDENT";
+  const activeAllocation =
+    isStudent && Array.isArray(allocations)
+      ? (allocations.find((a) => a.student === displayUser?.id) ?? null)
+      : null;
 
   const openEditSheet = (mode) => {
     setFullName(displayUser?.name ?? "");
     setMobile(displayUser?.phone_number ?? displayUser?.mobile ?? "");
+    setRegNo(displayUser?.regNo ?? "");
     setProfileErr(null);
     setEditMode(mode);
   };
@@ -111,6 +117,7 @@ function ProfilePage() {
     e.preventDefault();
     const trimmedName = fullName.trim();
     const trimmedMobile = mobile.trim();
+    const trimmedRegNo = regNo.trim();
     if (trimmedName.length < 2) {
       setProfileErr("Enter your full name (at least 2 characters).");
       return;
@@ -122,10 +129,14 @@ function ProfilePage() {
     setProfileErr(null);
     setProfileBusy(true);
     try {
-      const updated = await authService.updateProfile({
+      const payload = {
         fullName: trimmedName,
         mobile: trimmedMobile.replace(/\s+/g, ""),
-      });
+      };
+      if (!displayUser?.regNo && trimmedRegNo) {
+        payload.regNo = trimmedRegNo.toUpperCase();
+      }
+      const updated = await authService.updateProfile(payload);
       setUser({
         ...displayUser,
         ...updated,
@@ -185,10 +196,24 @@ function ProfilePage() {
     .join("")
     .toUpperCase();
 
-  const hostelVal = activeAllocation?.hostel_code ?? displayUser.hostel ?? "—";
-  const roomVal = activeAllocation?.room_number ?? displayUser.room ?? "—";
-  const blockVal = deriveBlockLabel(activeAllocation?.block_name, roomVal);
-  const roomTypeVal = formatRoomType(activeAllocation?.room_type);
+  const hostelVal = isStudent
+    ? (activeAllocation?.hostel_code ?? displayUser.hostel ?? "Not Assigned")
+    : (displayUser.hostel ?? "Campus-Wide");
+  const roomVal = isStudent
+    ? (activeAllocation?.room_number ?? displayUser.room ?? "Pending")
+    : "Staff Account";
+  const blockVal = isStudent
+    ? activeAllocation
+      ? deriveBlockLabel(activeAllocation.block_name, activeAllocation.room_number)
+      : "—"
+    : displayUser.hostel
+      ? "All Blocks"
+      : "All Hostels";
+  const roomTypeVal = isStudent
+    ? activeAllocation
+      ? formatRoomType(activeAllocation.room_type)
+      : "Not Allocated"
+    : roleLabel;
 
   const personalRows = [
     { label: "Full Name", value: displayUser.name, icon: User },
@@ -202,12 +227,19 @@ function ProfilePage() {
     { label: "Role", value: roleLabel, icon: UserCheck, isBadge: true },
   ];
 
-  const hostelTiles = [
-    { label: "Hostel", value: hostelVal, icon: Building2 },
-    { label: "Block", value: blockVal, icon: Building },
-    { label: "Room Number", value: roomVal, icon: BedDouble },
-    { label: "Room Type", value: roomTypeVal, icon: LayoutGrid },
-  ];
+  const hostelTiles = isStudent
+    ? [
+        { label: "Hostel", value: hostelVal, icon: Building2 },
+        { label: "Block", value: blockVal, icon: Building },
+        { label: "Room Number", value: roomVal, icon: BedDouble },
+        { label: "Room Type", value: roomTypeVal, icon: LayoutGrid },
+      ]
+    : [
+        { label: "Assigned Hostel", value: hostelVal, icon: Building2 },
+        { label: "Coverage", value: blockVal, icon: Building },
+        { label: "Account Type", value: roomVal, icon: BedDouble },
+        { label: "Role", value: roomTypeVal, icon: LayoutGrid },
+      ];
 
   return (
     <DashboardLayout title="My Profile" hideHeader>
@@ -332,7 +364,9 @@ function ProfilePage() {
                 <span className="grid size-8 place-items-center rounded-lg bg-lpu-orange/10 text-lpu-orange">
                   <BedDouble className="size-4" />
                 </span>
-                <h3 className="text-base font-bold text-navy-900">Hostel &amp; Room Details</h3>
+                <h3 className="text-base font-bold text-navy-900">
+                  {isStudent ? "Hostel & Room Details" : "Assigned Hostel Scope"}
+                </h3>
               </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -354,6 +388,13 @@ function ProfilePage() {
                   );
                 })}
               </div>
+              {isStudent && !activeAllocation && (
+                <p className="mt-3 rounded-xl border border-dashed border-border bg-blue-wash/50 px-3 py-2 text-xs text-muted-foreground">
+                  No active bed allocation recorded yet. Once Hostel Administration allocates your
+                  room (or you complete an approved exchange), your exact block and room type will
+                  appear here.
+                </p>
+              )}
             </div>
 
             {/* Quick Actions */}
@@ -512,6 +553,24 @@ function ProfilePage() {
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
               />
             </div>
+
+            {!displayUser.regNo && (
+              <div>
+                <label
+                  htmlFor="profile-regno"
+                  className="mb-1.5 block text-xs font-bold text-navy-900"
+                >
+                  Registration / Staff ID
+                </label>
+                <input
+                  id="profile-regno"
+                  value={regNo}
+                  onChange={(e) => setRegNo(e.target.value)}
+                  placeholder="Enter your university Reg / Staff ID"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
+                />
+              </div>
+            )}
 
             {profileErr && (
               <p

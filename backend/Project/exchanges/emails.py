@@ -17,6 +17,22 @@ def _email_allowed(recipient, pref_key):
     return True
 
 
+def _user_display_name(user):
+    if user is None:
+        return "System"
+    full = f"{user.first_name} {user.last_name}".strip()
+    return full or user.email
+
+
+def _participant_brief(proposal, participants=None):
+    rows = list(participants) if participants is not None else list(
+        proposal.participants.select_related("student", "exchange_request").order_by("sequence_order")
+    )
+    req_codes = ", ".join(p.exchange_request.request_code for p in rows) or proposal.proposal_code
+    student_names = ", ".join(_user_display_name(p.student) for p in rows)
+    return req_codes, student_names
+
+
 def _room_label(room):
     if room is None:
         return "—"
@@ -196,12 +212,14 @@ def send_proposal_ready_for_approval_email(recipient, proposal, is_staff=False):
         logger.warning("Failed sending approval-ready email to %s: %s", recipient.email, exc)
 
 
-def send_proposal_decision_email(recipient, proposal, *, approved, approver, remarks):
+def send_proposal_decision_email(recipient, proposal, *, approved, approver, remarks, participants=None):
     """Send branded decision notification email when Warden or Chief Warden approves/rejects."""
     if not _email_allowed(recipient, "email_approval_decisions"):
         return
-    full_name = f"{recipient.first_name} {recipient.last_name}".strip() or recipient.email
-    approver_name = f"{approver.first_name} {approver.last_name}".strip() or approver.email
+    full_name = _user_display_name(recipient)
+    approver_name = _user_display_name(approver)
+    role_label = "Chief Warden" if getattr(approver, "role", "") == "CHIEF_WARDEN" else "Hostel Warden"
+    req_codes, student_names = _participant_brief(proposal, participants=participants)
     status_label = "Approved" if approved else "Rejected"
     accent_bg = "#ECFDF5" if approved else "#FEF2F2"
     accent_border = "#10B981" if approved else "#DC2626"
@@ -210,14 +228,15 @@ def send_proposal_decision_email(recipient, proposal, *, approved, approver, rem
     body_html = f"""
     <p style="margin:0 0 14px;">
       Proposal <strong>{escape(proposal.proposal_code)}</strong>
-      ({escape(proposal.get_proposal_type_display())}) has been <strong>{status_label}</strong>
-      by <strong>{escape(approver_name)}</strong> ({escape(approver.role)}).
+      ({escape(proposal.get_proposal_type_display())}) involving request(s)
+      <strong>{escape(req_codes)}</strong>{f" for <strong>{escape(student_names)}</strong>" if student_names else ""}
+      has been <strong>{status_label}</strong> by <strong>{escape(role_label)} {escape(approver_name)}</strong>.
     </p>
     <div style="margin:14px 0 18px;padding:14px 16px;background-color:{accent_bg};border-left:4px solid {accent_border};border-radius:8px;font-size:13px;color:{accent_text};">
       <strong>Official Remarks:</strong> {escape(remarks)}
     </div>
     <p style="margin:0;font-size:13px;color:#64748B;">
-      Sign in to the LPU Hostel Room Exchange Portal to inspect full decision details.
+      Sign in to the LPU Hostel Room Exchange Portal to inspect your updated room allocation and decision log.
     </p>
     """
     html_body = _render_email_shell(
@@ -229,7 +248,9 @@ def send_proposal_decision_email(recipient, proposal, *, approved, approver, rem
     )
     plain_text = (
         f"Hello {full_name},\n\n"
-        f"Proposal {proposal.proposal_code} has been {status_label} by {approver_name} ({approver.role}).\n"
+        f"Request(s) {req_codes}"
+        + (f" ({student_names})" if student_names else "")
+        + f" in proposal {proposal.proposal_code} has been {status_label} by {role_label} {approver_name}.\n"
         f"Remarks: {remarks}\n"
     )
     try:
@@ -241,6 +262,149 @@ def send_proposal_decision_email(recipient, proposal, *, approved, approver, rem
         )
     except Exception as exc:  # pragma: no cover - SMTP relay resilience
         logger.warning("Failed sending decision email to %s: %s", recipient.email, exc)
+
+
+def send_warden_forwarded_email(
+    recipient, proposal, warden, remarks, *, is_staff, participants=None
+):
+    """Notify Chief Warden or participating students when a Hostel Warden approves and forwards."""
+    if not _email_allowed(recipient, "email_approval_decisions"):
+        return
+    full_name = _user_display_name(recipient)
+    warden_name = _user_display_name(warden)
+    req_codes, student_names = _participant_brief(proposal, participants=participants)
+    intro = (
+        f"Hostel Warden <strong>{escape(warden_name)}</strong> approved request(s) "
+        f"<strong>{escape(req_codes)}</strong> for <strong>{escape(student_names)}</strong> "
+        f"in proposal <strong>{escape(proposal.proposal_code)}</strong> and forwarded it for Chief Warden final approval."
+        if is_staff
+        else f"Hostel Warden <strong>{escape(warden_name)}</strong> approved your exchange proposal "
+        f"<strong>{escape(proposal.proposal_code)}</strong> ({escape(req_codes)}) and forwarded it to the Chief Warden for final approval."
+    )
+    body_html = f"""
+    <p style="margin:0 0 14px;">{intro}</p>
+    <div style="margin:14px 0 18px;padding:14px 16px;background-color:#EFF6FF;border-left:4px solid #2563EB;border-radius:8px;font-size:13px;color:#1E3A8A;">
+      <strong>Warden Remarks:</strong> {escape(remarks)}
+    </div>
+    <p style="margin:0;font-size:13px;color:#64748B;">
+      Room allocations will update atomically as soon as Chief Warden final approval is recorded.
+    </p>
+    """
+    html_body = _render_email_shell(
+        badge="Warden Approved",
+        title="Forwarded to Chief Warden",
+        greeting=f"Hello {full_name},",
+        body_html=body_html,
+        footer_note="Lovely Professional University · Hostel Room Exchange Governance.",
+    )
+    plain_text = (
+        f"Hello {full_name},\n\n"
+        f"Warden {warden_name} approved {req_codes} ({student_names}) in proposal {proposal.proposal_code} "
+        f"and forwarded it to Chief Warden for final approval.\nRemarks: {remarks}\n"
+    )
+    try:
+        _send_branded_email(
+            subject=f"[Chief Warden Review] {proposal.proposal_code} Approved by Warden – LPU Hostel Portal",
+            recipient_email=recipient.email,
+            plain_text=plain_text,
+            html_body=html_body,
+        )
+    except Exception as exc:  # pragma: no cover - SMTP relay resilience
+        logger.warning("Failed sending forwarded email to %s: %s", recipient.email, exc)
+
+
+def send_request_submitted_warden_email(warden, exchange_request):
+    """Notify a Warden by email when a student submits a new exchange request touching their hostel."""
+    if not _email_allowed(warden, "email_proposal_updates"):
+        return
+    warden_name = _user_display_name(warden)
+    student_name = _user_display_name(exchange_request.student)
+    from_label = _room_label(exchange_request.current_room)
+    target_label = (
+        _room_label(exchange_request.desired_room)
+        if exchange_request.desired_room
+        else (
+            exchange_request.preferred_hostel.code
+            if exchange_request.preferred_hostel
+            else "Open Hostel Preference"
+        )
+    )
+    body_html = f"""
+    <p style="margin:0 0 14px;">
+      Student <strong>{escape(student_name)}</strong> submitted room exchange request
+      <strong>{escape(exchange_request.request_code)}</strong>.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;">
+      <tr>
+        <td style="padding:6px 12px;font-size:13px;color:#64748B;width:36%;">Current Room</td>
+        <td style="padding:6px 12px;font-size:13px;font-weight:700;color:#1A2B4C;">{escape(from_label)}</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 12px;font-size:13px;color:#64748B;">Requested Target</td>
+        <td style="padding:6px 12px;font-size:13px;font-weight:700;color:#1D4ED8;">{escape(target_label)}</td>
+      </tr>
+    </table>
+    """
+    html_body = _render_email_shell(
+        badge="New Student Request",
+        title="Student Exchange Request Submitted",
+        greeting=f"Hello {warden_name},",
+        body_html=body_html,
+        footer_note="Lovely Professional University · Hostel Room Exchange Portal.",
+    )
+    plain_text = (
+        f"Hello {warden_name},\n\n"
+        f"Student {student_name} submitted exchange request {exchange_request.request_code}.\n"
+        f"Current: {from_label} -> Target: {target_label}\n"
+    )
+    try:
+        _send_branded_email(
+            subject=f"New Exchange Request ({exchange_request.request_code}) – LPU Hostel Portal",
+            recipient_email=warden.email,
+            plain_text=plain_text,
+            html_body=html_body,
+        )
+    except Exception as exc:  # pragma: no cover - SMTP relay resilience
+        logger.warning("Failed sending new-request email to %s: %s", warden.email, exc)
+
+
+def send_request_rejected_email(student, exchange_request, actor, remarks):
+    """Notify a student when a Warden or Chief Warden rejects an open exchange request."""
+    if not _email_allowed(student, "email_approval_decisions"):
+        return
+    student_name = _user_display_name(student)
+    actor_name = _user_display_name(actor)
+    role_label = "Chief Warden" if getattr(actor, "role", "") == "CHIEF_WARDEN" else "Hostel Warden"
+    body_html = f"""
+    <p style="margin:0 0 14px;">
+      Your exchange request <strong>{escape(exchange_request.request_code)}</strong>
+      was rejected by <strong>{escape(role_label)} {escape(actor_name)}</strong>.
+    </p>
+    <div style="margin:14px 0 18px;padding:14px 16px;background-color:#FEF2F2;border-left:4px solid #DC2626;border-radius:8px;font-size:13px;color:#7F1D1D;">
+      <strong>Official Remarks:</strong> {escape(remarks)}
+    </div>
+    """
+    html_body = _render_email_shell(
+        badge="Request Rejected",
+        title="Exchange Request Rejected",
+        greeting=f"Hello {student_name},",
+        body_html=body_html,
+        footer_note="Lovely Professional University · Hostel Room Exchange Governance.",
+    )
+    plain_text = (
+        f"Hello {student_name},\n\n"
+        f"Request {exchange_request.request_code} was rejected by {role_label} {actor_name}.\n"
+        f"Remarks: {remarks}\n"
+    )
+    try:
+        _send_branded_email(
+            subject=f"Request Rejected ({exchange_request.request_code}) – LPU Hostel Portal",
+            recipient_email=student.email,
+            plain_text=plain_text,
+            html_body=html_body,
+        )
+    except Exception as exc:  # pragma: no cover - SMTP relay resilience
+        logger.warning("Failed sending request-rejected email to %s: %s", student.email, exc)
 
 
 def send_proposal_escalated_email(recipient, proposal, remarks, *, is_staff):

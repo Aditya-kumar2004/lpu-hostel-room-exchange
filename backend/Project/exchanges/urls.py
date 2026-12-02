@@ -8,6 +8,7 @@ from .views import (
     ExchangeRequestDetailView,
     ExchangeRequestListCreateView,
     ExchangeRequestMatchesView,
+    ExchangeRequestRejectView,
     ExchangeRequestWithdrawView,
     MatchProposalDetailView,
     MatchProposalListView,
@@ -28,6 +29,11 @@ urlpatterns = [
         "exchanges/requests/<int:pk>/withdraw/",
         ExchangeRequestWithdrawView.as_view(),
         name="exchange-request-withdraw",
+    ),
+    path(
+        "exchanges/requests/<int:pk>/reject/",
+        ExchangeRequestRejectView.as_view(),
+        name="exchange-request-reject",
     ),
     path(
         "exchanges/requests/<int:pk>/matches/",

@@ -39,6 +39,6 @@ export const hostelService = {
     return (await api.patch(`/api/allocations/${id}/`, payload)).data;
   },
   async listMyAllocations() {
-    return this.listAllocations();
+    return this.listAllocations({ mine: "true" });
   },
 };

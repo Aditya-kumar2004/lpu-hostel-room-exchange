@@ -172,7 +172,7 @@ function ChiefWardenOverviewPage() {
       tone: "bg-lpu-orange/15 text-lpu-orange",
     },
     {
-      label: "Cross-Hostel Queue",
+      label: "Chief Warden Queue",
       value: pendingChiefQueue.length,
       icon: Repeat,
       tone: "bg-blue-tint text-brand-blue",
@@ -262,7 +262,7 @@ function ChiefWardenOverviewPage() {
                 <span className="grid size-7 place-items-center rounded-lg bg-lpu-orange/10 text-lpu-orange">
                   <Repeat className="size-3.5" />
                 </span>
-                <h2 className="text-sm font-bold text-navy-900">Cross-Hostel Approval Queue</h2>
+                <h2 className="text-sm font-bold text-navy-900">Chief Warden Approval Queue</h2>
               </div>
               <Link
                 to="/approvals"
@@ -313,10 +313,10 @@ function ChiefWardenOverviewPage() {
               <div className="mt-2 flex flex-col items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-blue-wash/50 px-4 py-3 text-center sm:flex-row sm:text-left">
                 <div>
                   <p className="text-xs font-bold text-navy-900">
-                    No cross-hostel escalations awaiting Chief Warden review
+                    No proposals awaiting Chief Warden approval
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    Accepted cross-hostel swaps and Warden escalations appear here for final
+                    Warden-approved swaps and accepted cross-hostel swaps appear here for final
                     approval.
                   </p>
                 </div>

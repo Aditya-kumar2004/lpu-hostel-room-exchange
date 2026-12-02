@@ -1007,7 +1007,7 @@ class ApprovalWorkflowTests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        # Other-hostel Warden, Student, Admin, and non-escalated Chief Warden are blocked
+        # Other-hostel Warden, Student, Admin, and premature Chief Warden are blocked at Stage 1
         for unauthorized in (self.warden_bh4, self.students_bh5[0], self.admin, self.chief):
             self.client.force_authenticate(user=unauthorized)
             self.assertEqual(
@@ -1015,26 +1015,178 @@ class ApprovalWorkflowTests(APITestCase):
                 status.HTTP_403_FORBIDDEN,
             )
 
-        # Assigned BH-5 Warden approves with remarks
+        # Assigned BH-5 Warden approves with remarks -> forwards to Chief Warden (allocations stay unchanged)
         mail.outbox.clear()
         self.client.force_authenticate(user=self.warden_bh5)
         with self.captureOnCommitCallbacks(execute=True):
-            ok = self.client.post(
+            warden_ok = self.client.post(
                 approve_url,
                 {"remarks": "Verified student consent and BH-5 room parity."},
+                format="json",
+            )
+        self.assertEqual(warden_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            warden_ok.data["status"], MatchProposal.ProposalStatus.PENDING_CHIEF_WARDEN_APPROVAL
+        )
+        self.assertIsNone(warden_ok.data["approved_at"])
+        self.assertEqual(ApprovalRecord.objects.filter(proposal=proposal, decision="APPROVED").count(), 1)
+        self.assertEqual(len(mail.outbox), 3)  # Chief Warden + 2 participating students
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.chief,
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                message__icontains="Warden",
+            ).exists()
+        )
+        # Rooms must NOT move until Chief Warden gives final approval
+        self.students_bh5[0].refresh_from_db()
+        self.assertEqual(self.students_bh5[0].room, self.rooms_bh5[0].room_number)
+
+        # Chief Warden gives final approval -> atomically swaps rooms + notifies students & BH-5 Warden
+        mail.outbox.clear()
+        self.client.force_authenticate(user=self.chief)
+        with self.captureOnCommitCallbacks(execute=True):
+            ok = self.client.post(
+                approve_url,
+                {"remarks": "Final approval recorded by Chief Warden."},
                 format="json",
             )
         self.assertEqual(ok.status_code, status.HTTP_200_OK)
         self.assertEqual(ok.data["status"], MatchProposal.ProposalStatus.APPROVED)
         self.assertIsNotNone(ok.data["approved_at"])
-        self.assertEqual(ApprovalRecord.objects.filter(proposal=proposal, decision="APPROVED").count(), 1)
-        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(ApprovalRecord.objects.filter(proposal=proposal, decision="APPROVED").count(), 2)
+        self.assertEqual(len(mail.outbox), 3)  # 2 students + BH-5 Warden
         self.assertEqual(
             ExchangeRequest.objects.filter(
                 student__in=[self.students_bh5[0], self.students_bh5[1]],
                 status=ExchangeRequest.RequestStatus.APPROVED,
             ).count(),
             2,
+        )
+        # Verify notifications name request code, student name, and Chief Warden name
+        s0_notif = (
+            Notification.objects.filter(
+                recipient=self.students_bh5[0],
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                title__icontains="Chief Warden",
+            )
+            .order_by("-id")
+            .first()
+        )
+        self.assertIsNotNone(s0_notif)
+        self.assertIn("Chief Warden", s0_notif.message)
+        self.assertIn("Apv0 Student", s0_notif.message)
+        warden_notif = (
+            Notification.objects.filter(
+                recipient=self.warden_bh5,
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                title__icontains="Chief Warden Approved",
+            )
+            .order_by("-id")
+            .first()
+        )
+        self.assertIsNotNone(warden_notif)
+        self.assertIn("Chief Warden", warden_notif.message)
+        # Both Chief Warden and BH-5 Warden see BOTH approval records
+        approvals_url = reverse("exchange-approval-list")
+        for staff in (self.chief, self.warden_bh5):
+            self.client.force_authenticate(user=staff)
+            res = self.client.get(approvals_url)
+            self.assertEqual(len(res.data), 2)
+
+    def test_end_to_end_request_notify_auto_match_and_open_reject(self):
+        # 1. Student submits unmatched OPEN request -> BH-5 Warden receives immediate notification & sees request
+        s0_req_res = None
+        self.client.force_authenticate(user=self.students_bh5[2])
+        with self.captureOnCommitCallbacks(execute=True):
+            s0_req_res = self.client.post(
+                reverse("exchange-request-list-create"),
+                {"desired_room": self.rooms_bh5[1].id, "reason": "Need roommate proximity"},
+                format="json",
+            )
+        self.assertEqual(s0_req_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(s0_req_res.data["status"], ExchangeRequest.RequestStatus.OPEN)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.warden_bh5,
+                category=Notification.Category.EXCHANGE_MATCH,
+                message__icontains=s0_req_res.data["request_code"],
+            ).exists()
+        )
+
+        # BH-5 Warden rejects open invalid request directly -> student notified; BH-4 Warden forbidden
+        reject_open_url = reverse(
+            "exchange-request-reject", kwargs={"pk": s0_req_res.data["id"]}
+        )
+        self.client.force_authenticate(user=self.warden_bh4)
+        self.assertEqual(
+            self.client.post(reject_open_url, {"remarks": "Wrong hostel"}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.client.force_authenticate(user=self.warden_bh5)
+        with self.captureOnCommitCallbacks(execute=True):
+            rej_open = self.client.post(
+                reject_open_url,
+                {"remarks": "Requested wing under scheduled maintenance."},
+                format="json",
+            )
+        self.assertEqual(rej_open.status_code, status.HTTP_200_OK)
+        self.assertEqual(rej_open.data["status"], ExchangeRequest.RequestStatus.REJECTED)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.students_bh5[2],
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                message__icontains=s0_req_res.data["request_code"],
+            ).exists()
+        )
+
+        # 2. Mutual API requests auto-match immediately without needing manual MatchingEngine call
+        self.client.force_authenticate(user=self.students_bh5[0])
+        r_a = self.client.post(
+            reverse("exchange-request-list-create"),
+            {"desired_room": self.rooms_bh5[1].id, "reason": "Swap A->B"},
+            format="json",
+        )
+        self.assertEqual(r_a.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(r_a.data["active_proposal"])
+
+        self.client.force_authenticate(user=self.students_bh5[1])
+        r_b = self.client.post(
+            reverse("exchange-request-list-create"),
+            {"desired_room": self.rooms_bh5[0].id, "reason": "Swap B->A"},
+            format="json",
+        )
+        self.assertEqual(r_b.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(r_b.data["status"], ExchangeRequest.RequestStatus.MATCHED)
+        self.assertIsNotNone(r_b.data["active_proposal"])
+        prop_id = r_b.data["active_proposal"]["proposal_id"]
+
+        # Both students accept -> Warden -> Chief Warden Reject notifies Student + BH-5 Warden
+        accept_url = reverse("exchange-proposal-accept", kwargs={"pk": prop_id})
+        self.client.force_authenticate(user=self.students_bh5[0])
+        self.client.post(accept_url, {}, format="json")
+        self.client.force_authenticate(user=self.students_bh5[1])
+        self.client.post(accept_url, {}, format="json")
+
+        self.client.force_authenticate(user=self.warden_bh5)
+        self.client.post(
+            reverse("exchange-proposal-approve", kwargs={"pk": prop_id}),
+            {"remarks": "Warden forwarded"},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.chief)
+        cw_rej = self.client.post(
+            reverse("exchange-proposal-reject", kwargs={"pk": prop_id}),
+            {"remarks": "Block freeze this week"},
+            format="json",
+        )
+        self.assertEqual(cw_rej.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.warden_bh5,
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                title__icontains="Chief Warden Rejected",
+            ).exists()
         )
 
     def test_warden_reject_and_escalate_to_chief_warden(self):
@@ -1251,11 +1403,22 @@ class AtomicTransferExecutionTests(APITestCase):
 
         proposal = self._build_ready_5_party_cycle()
         self.assertEqual(proposal.status, MatchProposal.ProposalStatus.PENDING_WARDEN_APPROVAL)
+        approve_url = reverse("exchange-proposal-approve", kwargs={"pk": proposal.id})
 
         self.client.force_authenticate(user=self.warden_bh5)
         with self.captureOnCommitCallbacks(execute=True):
+            w_res = self.client.post(
+                approve_url,
+                {"remarks": "Warden verified 5-party consent."},
+                format="json",
+            )
+        self.assertEqual(w_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(w_res.data["status"], MatchProposal.ProposalStatus.PENDING_CHIEF_WARDEN_APPROVAL)
+
+        self.client.force_authenticate(user=self.chief)
+        with self.captureOnCommitCallbacks(execute=True):
             res = self.client.post(
-                reverse("exchange-proposal-approve", kwargs={"pk": proposal.id}),
+                approve_url,
                 {"remarks": "Executed full 5-party cycle cleanly."},
                 format="json",
             )
@@ -1312,6 +1475,12 @@ class AtomicTransferExecutionTests(APITestCase):
         from exchanges.services.approvals import ApprovalService
 
         proposal = self._build_ready_5_party_cycle()
+        ApprovalService.decide(
+            proposal_id=proposal.id,
+            approver=self.warden_bh5,
+            decision=ApprovalRecord.Decision.APPROVED,
+            remarks="Stage 1 Warden sign-off",
+        )
 
         with patch.object(
             TransferRecord.objects,
@@ -1321,17 +1490,19 @@ class AtomicTransferExecutionTests(APITestCase):
             with self.assertRaises(RuntimeError):
                 ApprovalService.decide(
                     proposal_id=proposal.id,
-                    approver=self.warden_bh5,
+                    approver=self.chief,
                     decision=ApprovalRecord.Decision.APPROVED,
                     remarks="Trigger simulated rollback",
                 )
 
-        # Full ACID rollback: zero ApprovalRecords, zero TransferRecords, original allocations untouched
+        # Full ACID rollback: Stage 1 record kept, zero Chief Warden / TransferRecords, original allocations untouched
         proposal.refresh_from_db()
-        self.assertEqual(proposal.status, MatchProposal.ProposalStatus.PENDING_WARDEN_APPROVAL)
+        self.assertEqual(
+            proposal.status, MatchProposal.ProposalStatus.PENDING_CHIEF_WARDEN_APPROVAL
+        )
         self.assertIsNone(proposal.approved_at)
         self.assertIsNone(proposal.executed_at)
-        self.assertEqual(ApprovalRecord.objects.filter(proposal=proposal).count(), 0)
+        self.assertEqual(ApprovalRecord.objects.filter(proposal=proposal).count(), 1)
         self.assertEqual(TransferRecord.objects.filter(proposal=proposal).count(), 0)
         self.assertEqual(
             RoomAllocation.objects.filter(status=RoomAllocation.AllocationStatus.COMPLETED).count(),
@@ -1372,6 +1543,14 @@ class TransferConcurrencyTests(TransactionTestCase):
             role="WARDEN",
             hostel="BH-5",
         )
+        chief = User.objects.create_user(
+            email="chief.conc@lpu.co.in",
+            password="Password@123",
+            first_name="Conc",
+            last_name="Chief",
+            reg_no="CW999",
+            role="CHIEF_WARDEN",
+        )
         s1 = User.objects.create_user(
             email="cs1@lpu.in",
             password="Password@123",
@@ -1400,6 +1579,12 @@ class TransferConcurrencyTests(TransactionTestCase):
         proposal_id = res["proposals"][0]["id"]
         ProposalWorkflowService.respond(proposal_id=proposal_id, student=s1, accept=True)
         ProposalWorkflowService.respond(proposal_id=proposal_id, student=s2, accept=True)
+        ApprovalService.decide(
+            proposal_id=proposal_id,
+            approver=warden,
+            decision=ApprovalRecord.Decision.APPROVED,
+            remarks="Stage 1 Warden approve",
+        )
 
         outcomes = []
         barrier = threading.Barrier(2)
@@ -1410,9 +1595,9 @@ class TransferConcurrencyTests(TransactionTestCase):
             try:
                 ApprovalService.decide(
                     proposal_id=proposal_id,
-                    approver=warden,
+                    approver=chief,
                     decision=ApprovalRecord.Decision.APPROVED,
-                    remarks="Concurrent approve click",
+                    remarks="Concurrent final approve click",
                 )
                 outcomes.append("OK")
             except ValidationError:
@@ -1428,7 +1613,7 @@ class TransferConcurrencyTests(TransactionTestCase):
         t2.join(timeout=15)
 
         self.assertEqual(sorted(outcomes), ["ALREADY_DECIDED", "OK"])
-        self.assertEqual(ApprovalRecord.objects.filter(proposal_id=proposal_id).count(), 1)
+        self.assertEqual(ApprovalRecord.objects.filter(proposal_id=proposal_id).count(), 2)
         self.assertEqual(TransferRecord.objects.filter(proposal_id=proposal_id).count(), 2)
         self.assertEqual(
             RoomAllocation.objects.get(student=s1, status=RoomAllocation.AllocationStatus.ACTIVE).room_id,
@@ -1521,6 +1706,12 @@ class AnalyticsApiTests(APITestCase):
             approver=self.warden_bh5,
             decision=ApprovalRecord.Decision.APPROVED,
             remarks="Verified BH-5 swap",
+        )
+        ApprovalService.decide(
+            proposal_id=proposal_id,
+            approver=self.chief,
+            decision=ApprovalRecord.Decision.APPROVED,
+            remarks="Final Chief Warden approval",
         )
 
         # Open request in BH-4 created AFTER matching so it stays OPEN

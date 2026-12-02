@@ -212,6 +212,13 @@ class HostelsApiTests(APITestCase):
         )
         self.assertEqual(ok_alloc.status_code, status.HTTP_201_CREATED)
 
+        # ?mine=true returns only caller's own allocations (never another student's room for staff)
+        self.assertEqual(len(self.client.get(reverse("allocation-list-create")).data), 1)
+        self.assertEqual(len(self.client.get(f"{reverse('allocation-list-create')}?mine=true").data), 0)
+        self.client.force_authenticate(user=self.student1)
+        self.assertEqual(len(self.client.get(f"{reverse('allocation-list-create')}?mine=true").data), 1)
+        self.client.force_authenticate(user=self.warden)
+
         # Unassigned Warden cannot read or allocate any hostel
         unassigned = User.objects.create_user(
             email="warden.none@lpu.co.in",

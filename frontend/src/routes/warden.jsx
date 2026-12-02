@@ -342,6 +342,42 @@ function WardenOverviewPage() {
                     </Link>
                   );
                 })}
+                {requestsList.length > proposalsList.length && (
+                  <Link
+                    to="/approvals"
+                    className="block rounded-lg border border-border/70 bg-card px-2.5 py-1 text-center text-[11px] font-semibold text-brand-blue hover:border-lpu-orange"
+                  >
+                    View all {requestsList.length} student requests &amp; match status →
+                  </Link>
+                )}
+              </div>
+            ) : requestsList.length > 0 ? (
+              <div className="mt-1.5 space-y-1">
+                {requestsList.slice(0, 3).map((req) => (
+                  <Link
+                    key={req.id}
+                    to="/approvals"
+                    className="grid grid-cols-2 items-center gap-2 rounded-lg border border-border/75 bg-blue-wash/55 px-2.5 py-1.5 text-[11px] transition hover:border-lpu-orange sm:grid-cols-6"
+                  >
+                    <span className="font-extrabold text-navy-900">{req.request_code}</span>
+                    <span className="truncate text-muted-foreground">{req.student_name}</span>
+                    <span className="hidden font-semibold text-navy-900 sm:inline">
+                      {req.allow_cross_hostel ? "Cross-Hostel" : "Same-Hostel"}
+                    </span>
+                    <span className="hidden truncate text-muted-foreground sm:inline">
+                      {req.current_room_detail?.room_number} →{" "}
+                      {req.desired_room_detail?.room_number ??
+                        req.preferred_hostel_detail?.code ??
+                        "Open"}
+                    </span>
+                    <span className="truncate font-bold text-lpu-orange">
+                      {req.status.replaceAll("_", " ")}
+                    </span>
+                    <span className="hidden text-right text-muted-foreground sm:inline">
+                      {formatDateTime(req.created_at)}
+                    </span>
+                  </Link>
+                ))}
               </div>
             ) : (
               <div className="mt-2 flex flex-col items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-blue-wash/50 px-4 py-3 text-center sm:flex-row sm:text-left">

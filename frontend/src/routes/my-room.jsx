@@ -33,6 +33,7 @@ function MyRoomPage() {
     queryKey: ["my-allocations", displayUser?.id],
     queryFn: () => hostelService.listMyAllocations(),
     enabled: Boolean(displayUser),
+    refetchInterval: 30000,
     retry: false,
   });
 
@@ -40,6 +41,7 @@ function MyRoomPage() {
     queryKey: ["my-eligibility", displayUser?.id],
     queryFn: () => exchangeService.getMyEligibility(),
     enabled: Boolean(displayUser),
+    refetchInterval: 30000,
     retry: false,
   });
 

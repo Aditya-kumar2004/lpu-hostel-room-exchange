@@ -117,7 +117,15 @@ function NotificationsPage() {
                         <span className="inline-flex items-center gap-1 rounded-full bg-blue-tint px-2.5 py-0.5 text-[11px] font-bold text-brand-blue">
                           <MessageSquareText className="size-3" />
                           <span>
-                            {item.category === "CONTACT_INQUIRY" ? "Contact Query" : "Notice"}
+                            {item.category === "CONTACT_INQUIRY"
+                              ? "Contact Query"
+                              : item.category === "EXCHANGE_MATCH"
+                                ? "Exchange Match"
+                                : item.category === "EXCHANGE_APPROVAL"
+                                  ? "Approval Update"
+                                  : item.category === "EXCHANGE_TRANSFER"
+                                    ? "Room Transfer"
+                                    : "Notice"}
                           </span>
                         </span>
                         {!item.is_read && (

@@ -282,6 +282,22 @@ class AccountsAuthTests(APITestCase):
         student.refresh_from_db()
         self.assertFalse(student.get_notification_preferences()["email_match_found"])
 
+        # Cannot alter an already verified reg_no, but blank reg_no can be completed once
+        cant_change = self.client.patch(
+            self.profile_url,
+            {"regNo": "99999999"},
+            format="json",
+        )
+        self.assertEqual(cant_change.status_code, status.HTTP_400_BAD_REQUEST)
+
+        blank_reg = User.objects.create_user(email="noreg@lpu.in", password="StrongPass@123", role="STUDENT")
+        self.client.force_authenticate(user=blank_reg)
+        fill_res = self.client.patch(self.profile_url, {"regNo": "12408888"}, format="json")
+        self.assertEqual(fill_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(fill_res.data["regNo"], "12408888")
+
+        self.client.force_authenticate(user=student)
+
         # Unknown keys must be rejected cleanly
         bad_res = self.client.patch(
             self.profile_url,
@@ -344,6 +360,46 @@ class UserAdminRoleTests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_302_FOUND)
         self.student.refresh_from_db()
         self.assertEqual(self.student.role, "WARDEN")
+
+    def test_django_admin_created_user_hashes_password_and_can_login(self):
+        self.client.force_login(self.superuser)
+        add_url = reverse("admin:accounts_user_add")
+        self.assertEqual(self.client.get(add_url).status_code, status.HTTP_200_OK)
+
+        add_res = self.client.post(
+            add_url,
+            {
+                "email": "manual.admin@lpu.in",
+                "first_name": "Sanjeet",
+                "last_name": "Kumar",
+                "reg_no": "12400999",
+                "phone_number": "9876543210",
+                "role": "STUDENT",
+                "hostel": "BH-5",
+                "room": "B-301",
+                "password1": "StrongPortal#902",
+                "password2": "StrongPortal#902",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(add_res.status_code, status.HTTP_302_FOUND)
+
+        created = User.objects.get(email="manual.admin@lpu.in")
+        self.assertTrue(created.password.startswith("pbkdf2_"))
+        self.assertTrue(created.check_password("StrongPortal#902"))
+
+        change_url = reverse("admin:accounts_user_change", args=[created.pk])
+        self.assertEqual(self.client.get(change_url).status_code, status.HTTP_200_OK)
+
+        # Log in through /api/auth/login/ right after Django Admin creation
+        self.client.logout()
+        login_res = self.client.post(
+            reverse("login"),
+            {"identifier": "manual.admin@lpu.in", "password": "StrongPortal#902"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+        self.assertIn("access", login_res.data)
 
 
 class AdminUserApiTests(APITestCase):

@@ -95,6 +95,7 @@ function StudentOverviewPage() {
     queryKey: ["my-allocations", displayUser?.id],
     queryFn: () => hostelService.listMyAllocations(),
     enabled: Boolean(displayUser),
+    refetchInterval: 30000,
     retry: false,
   });
 
@@ -102,6 +103,7 @@ function StudentOverviewPage() {
     queryKey: ["my-eligibility", displayUser?.id],
     queryFn: () => exchangeService.getMyEligibility(),
     enabled: Boolean(displayUser),
+    refetchInterval: 30000,
     retry: false,
   });
 
@@ -109,6 +111,7 @@ function StudentOverviewPage() {
     queryKey: ["my-exchange-requests", displayUser?.id],
     queryFn: () => exchangeService.listRequests(),
     enabled: Boolean(displayUser),
+    refetchInterval: 30000,
     retry: false,
   });
 

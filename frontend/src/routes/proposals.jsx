@@ -221,17 +221,49 @@ function ProposalCard({ proposal, currentUserId, busy, onAccept, onDecline }) {
           You have accepted this proposal. Waiting for the remaining participant(s) to respond
           before official approval begins.
         </div>
-      ) : proposal.status === "PENDING_WARDEN_APPROVAL" ||
-        proposal.status === "PENDING_CHIEF_WARDEN_APPROVAL" ? (
+      ) : proposal.status === "PENDING_WARDEN_APPROVAL" ? (
         <div className="mt-3 flex items-center gap-1.5 rounded-xl border border-brand-blue/25 bg-blue-tint/70 px-3 py-2 text-[11px] font-semibold text-brand-blue">
           <ShieldCheck className="size-4 shrink-0" />
           <span>
-            All participants accepted! Pending{" "}
-            {proposal.is_cross_hostel ? "Chief Warden" : "Hostel Warden"} authorization. Room
-            allocations remain unchanged until approved.
+            All participants accepted! Pending Hostel Warden review (then Chief Warden final
+            approval). Room allocations remain unchanged until final approval.
+          </span>
+        </div>
+      ) : proposal.status === "PENDING_CHIEF_WARDEN_APPROVAL" ? (
+        <div className="mt-3 flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50/75 px-3 py-2 text-[11px] font-semibold text-violet-800">
+          <ShieldCheck className="size-4 shrink-0" />
+          <span>
+            {proposal.is_cross_hostel
+              ? "All participants accepted! Cross-hostel swap is pending Chief Warden final approval."
+              : "Approved by Hostel Warden! Forwarded to Chief Warden for final approval."}
+          </span>
+        </div>
+      ) : proposal.status === "APPROVED" ? (
+        <div className="mt-3 flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-[11px] font-semibold text-emerald-800">
+          <CheckCircle2 className="size-4 shrink-0" />
+          <span>
+            Final approval recorded! Your room allocation and student portal profile have been
+            updated.
           </span>
         </div>
       ) : null}
+
+      {Array.isArray(proposal.approvals) && proposal.approvals.length > 0 && (
+        <div className="mt-2.5 space-y-1 border-t border-border/70 pt-2">
+          {proposal.approvals.map((apv) => (
+            <div
+              key={apv.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-wash/55 px-2.5 py-1.5 text-[11px]"
+            >
+              <span className="font-semibold text-navy-900">
+                {apv.approver_role === "CHIEF_WARDEN" ? "Chief Warden" : "Hostel Warden"}{" "}
+                {apv.approver_name} — {apv.decision}
+              </span>
+              <span className="text-muted-foreground">{apv.remarks}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
@@ -254,11 +286,13 @@ function MyProposalsPage() {
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["exchange-proposals"] });
       queryClient.invalidateQueries({ queryKey: ["my-exchange-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["my-allocations"] });
+      queryClient.invalidateQueries({ queryKey: ["my-profile"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       toast.success(
         updated.status === "PENDING_ACCEPTANCE"
           ? `Accepted ${updated.proposal_code}. Waiting for remaining participants.`
-          : `All participants accepted ${updated.proposal_code}! Forwarded for official approval.`,
+          : `All participants accepted ${updated.proposal_code}! Forwarded to ${updated.is_cross_hostel ? "Chief Warden" : "Hostel Warden"} for approval.`,
       );
     },
     onError: (err) => {

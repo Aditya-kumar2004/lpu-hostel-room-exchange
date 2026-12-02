@@ -285,10 +285,13 @@ class ProposalParticipantSerializer(serializers.ModelSerializer):
 class ApprovalRecordSerializer(serializers.ModelSerializer):
     proposal_code = serializers.CharField(source="proposal.proposal_code", read_only=True)
     proposal_type = serializers.CharField(source="proposal.proposal_type", read_only=True)
+    proposal_status = serializers.CharField(source="proposal.status", read_only=True)
     is_cross_hostel = serializers.BooleanField(source="proposal.is_cross_hostel", read_only=True)
     approver_email = serializers.EmailField(source="approver.email", read_only=True)
     approver_name = serializers.SerializerMethodField()
     hostel_code = serializers.CharField(source="hostel.code", read_only=True, default="")
+    request_codes = serializers.SerializerMethodField()
+    participant_names = serializers.SerializerMethodField()
 
     class Meta:
         model = ApprovalRecord
@@ -297,6 +300,7 @@ class ApprovalRecordSerializer(serializers.ModelSerializer):
             "proposal",
             "proposal_code",
             "proposal_type",
+            "proposal_status",
             "is_cross_hostel",
             "approver",
             "approver_email",
@@ -304,6 +308,8 @@ class ApprovalRecordSerializer(serializers.ModelSerializer):
             "approver_role",
             "hostel",
             "hostel_code",
+            "request_codes",
+            "participant_names",
             "decision",
             "remarks",
             "decided_at",
@@ -312,6 +318,19 @@ class ApprovalRecordSerializer(serializers.ModelSerializer):
     def get_approver_name(self, obj):
         full = f"{obj.approver.first_name} {obj.approver.last_name}".strip()
         return full or obj.approver.email
+
+    def get_request_codes(self, obj):
+        return [
+            p.exchange_request.request_code
+            for p in obj.proposal.participants.all()
+            if p.exchange_request_id
+        ]
+
+    def get_participant_names(self, obj):
+        return [
+            f"{p.student.first_name} {p.student.last_name}".strip() or p.student.email
+            for p in obj.proposal.participants.all()
+        ]
 
 
 class MatchProposalSerializer(serializers.ModelSerializer):

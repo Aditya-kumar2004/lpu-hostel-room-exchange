@@ -11,6 +11,7 @@ export function useLiveProfile() {
     queryKey: ["my-profile", user?.id],
     queryFn: () => authService.getProfile(),
     enabled: Boolean(user),
+    refetchInterval: 30000,
     retry: false,
   });
 

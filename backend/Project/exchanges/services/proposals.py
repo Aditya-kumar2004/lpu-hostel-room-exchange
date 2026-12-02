@@ -245,6 +245,12 @@ class ProposalWorkflowService:
                     )
                     stage_label = f"Warden Approval ({hostel_code})"
 
+                student_names = ", ".join(
+                    f"{p.student.first_name} {p.student.last_name}".strip() or p.student.email
+                    for p in participants
+                )
+                req_codes = ", ".join(p.exchange_request.request_code for p in participants)
+
                 notifs = [
                     Notification(
                         recipient=p.student,
@@ -263,8 +269,8 @@ class ProposalWorkflowService:
                         category=Notification.Category.EXCHANGE_APPROVAL,
                         title=f"Approval Needed — {proposal.proposal_code}",
                         message=(
-                            f"All participants accepted {proposal.get_proposal_type_display()} "
-                            f"{proposal.proposal_code}. Review and approve or reject in your queue."
+                            f"All participants ({student_names}) accepted {proposal.get_proposal_type_display()} "
+                            f"{proposal.proposal_code} ({req_codes}). Review and approve or reject in your queue."
                         ),
                     )
                     for staff in approvers

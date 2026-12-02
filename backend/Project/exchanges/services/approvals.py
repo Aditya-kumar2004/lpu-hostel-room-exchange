@@ -1,9 +1,15 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
-from exchanges.emails import send_proposal_decision_email, send_proposal_escalated_email
+from exchanges.emails import (
+    send_proposal_decision_email,
+    send_proposal_escalated_email,
+    send_request_rejected_email,
+    send_warden_forwarded_email,
+)
 from exchanges.models import (
     ApprovalRecord,
     ExchangeRequest,
@@ -14,14 +20,44 @@ from exchanges.services.audit import record_audit_log
 from exchanges.services.matcher import expire_stale_exchanges
 from exchanges.services.transfers import TransferExecutionService
 from hostels.models import RoomAllocation
-from hostels.permissions import warden_can_manage_hostel
+from hostels.permissions import is_warden_only, warden_can_manage_hostel
 from notifications.models import Notification
 
 User = get_user_model()
 
 
+def _display_name(user):
+    full = f"{user.first_name} {user.last_name}".strip()
+    return full or user.email
+
+
+def _involved_wardens(participants):
+    hostel_codes = sorted(
+        {
+            p.from_room.block.hostel.code.upper()
+            for p in participants
+        }
+        | {
+            p.to_room.block.hostel.code.upper()
+            for p in participants
+        }
+    )
+    if not hostel_codes:
+        return []
+    query = Q()
+    for code in hostel_codes:
+        query |= Q(hostel__iexact=code)
+    return list(User.objects.filter(role="WARDEN", is_active=True).filter(query).order_by("id"))
+
+
+def _participants_summary(participants):
+    req_codes = ", ".join(p.exchange_request.request_code for p in participants)
+    student_names = ", ".join(_display_name(p.student) for p in participants)
+    return req_codes, student_names
+
+
 class ApprovalService:
-    """Two-tier Warden and Chief Warden approval, rejection, and escalation service."""
+    """Two-tier Warden -> Chief Warden approval, rejection, and escalation service."""
 
     @staticmethod
     def _assert_approval_authority(approver, proposal, participants, decision):
@@ -189,6 +225,10 @@ class ApprovalService:
                 )
                 return proposal
 
+            approver_name = _display_name(approver)
+            role_label = "Chief Warden" if approver.role == "CHIEF_WARDEN" else "Hostel Warden"
+            req_codes, student_names = _participants_summary(participants)
+
             if decision == ApprovalRecord.Decision.REJECTED:
                 proposal.status = MatchProposal.ProposalStatus.REJECTED
                 proposal.updated_at = now
@@ -198,20 +238,35 @@ class ApprovalService:
                     status=ExchangeRequest.RequestStatus.REJECTED,
                     updated_at=now,
                 )
-                Notification.objects.bulk_create(
-                    [
-                        Notification(
-                            recipient=p.student,
-                            category=Notification.Category.EXCHANGE_APPROVAL,
-                            title=f"Proposal Rejected ({proposal.proposal_code})",
-                            message=(
-                                f"Your swap proposal {proposal.proposal_code} was rejected by "
-                                f"{approver.role}. Remarks: {cleaned_remarks}"
-                            ),
-                        )
-                        for p in participants
-                    ]
+                notifs = [
+                    Notification(
+                        recipient=p.student,
+                        category=Notification.Category.EXCHANGE_APPROVAL,
+                        title=f"Request Rejected ({p.exchange_request.request_code})",
+                        message=(
+                            f"Exchange request {p.exchange_request.request_code} for "
+                            f"{_display_name(p.student)} ({proposal.proposal_code}) was rejected by "
+                            f"{role_label} {approver_name}. Remarks: {cleaned_remarks}"
+                        ),
+                    )
+                    for p in participants
+                ]
+                wardens_to_notify = (
+                    _involved_wardens(participants) if approver.role == "CHIEF_WARDEN" else []
                 )
+                notifs.extend(
+                    Notification(
+                        recipient=warden,
+                        category=Notification.Category.EXCHANGE_APPROVAL,
+                        title=f"Chief Warden Rejected ({proposal.proposal_code})",
+                        message=(
+                            f"Exchange request(s) {req_codes} for {student_names} ({proposal.proposal_code}) "
+                            f"were rejected by Chief Warden {approver_name}. Remarks: {cleaned_remarks}"
+                        ),
+                    )
+                    for warden in wardens_to_notify
+                )
+                Notification.objects.bulk_create(notifs)
                 record_audit_log(
                     actor=approver,
                     action="PROPOSAL_REJECTED",
@@ -220,18 +275,98 @@ class ApprovalService:
                     summary=f"{approver.role} rejected proposal {proposal.proposal_code}.",
                     details={"approval_id": approval_record.id, "remarks": cleaned_remarks},
                 )
-                student_recipients = [p.student for p in participants]
+                recipients = [p.student for p in participants] + wardens_to_notify
                 transaction.on_commit(
                     lambda: [
                         send_proposal_decision_email(
-                            u, proposal, approved=False, approver=approver, remarks=cleaned_remarks
+                            u,
+                            proposal,
+                            approved=False,
+                            approver=approver,
+                            remarks=cleaned_remarks,
+                            participants=participants,
                         )
-                        for u in student_recipients
+                        for u in recipients
                     ]
                 )
                 return proposal
 
-            # APPROVED -> Atomic room swap + permanent TransferRecord execution
+            # Stage 1: Same-hostel Warden approval forwards to Chief Warden for final approval
+            if approver.role == "WARDEN":
+                proposal.status = MatchProposal.ProposalStatus.PENDING_CHIEF_WARDEN_APPROVAL
+                proposal.updated_at = now
+                proposal.save(update_fields=["status", "updated_at"])
+
+                chief_wardens = list(
+                    User.objects.filter(role="CHIEF_WARDEN", is_active=True).order_by("id")
+                )
+                hostel_code = hostel_obj.code if hostel_obj else (approver.hostel or "")
+                notifs = [
+                    Notification(
+                        recipient=cw,
+                        category=Notification.Category.EXCHANGE_APPROVAL,
+                        title=f"Warden Approved — Final Review ({proposal.proposal_code})",
+                        message=(
+                            f"Warden {approver_name} ({hostel_code}) approved {req_codes} for "
+                            f"{student_names} ({proposal.proposal_code}) and forwarded it for Chief Warden "
+                            f"final approval. Remarks: {cleaned_remarks}"
+                        ),
+                    )
+                    for cw in chief_wardens
+                ]
+                notifs.extend(
+                    Notification(
+                        recipient=p.student,
+                        category=Notification.Category.EXCHANGE_APPROVAL,
+                        title=f"Warden Approved ({p.exchange_request.request_code})",
+                        message=(
+                            f"Your exchange request {p.exchange_request.request_code} for "
+                            f"{_display_name(p.student)} (Room {p.from_room.room_number} -> "
+                            f"{p.to_room.room_number}) was approved by Warden {approver_name} and "
+                            f"forwarded to the Chief Warden for final approval. Remarks: {cleaned_remarks}"
+                        ),
+                    )
+                    for p in participants
+                )
+                Notification.objects.bulk_create(notifs)
+                record_audit_log(
+                    actor=approver,
+                    action="PROPOSAL_WARDEN_APPROVED",
+                    entity_type="MatchProposal",
+                    entity_id=proposal.proposal_code,
+                    summary=f"Warden {approver_name} approved {proposal.proposal_code} and forwarded to Chief Warden.",
+                    details={"approval_id": approval_record.id, "remarks": cleaned_remarks},
+                )
+                student_recipients = [p.student for p in participants]
+                transaction.on_commit(
+                    lambda: (
+                        [
+                            send_warden_forwarded_email(
+                                cw,
+                                proposal,
+                                approver,
+                                cleaned_remarks,
+                                is_staff=True,
+                                participants=participants,
+                            )
+                            for cw in chief_wardens
+                        ],
+                        [
+                            send_warden_forwarded_email(
+                                u,
+                                proposal,
+                                approver,
+                                cleaned_remarks,
+                                is_staff=False,
+                                participants=participants,
+                            )
+                            for u in student_recipients
+                        ],
+                    )
+                )
+                return proposal
+
+            # Stage 2: Chief Warden Final Approval -> Atomic room swap + permanent TransferRecord execution
             proposal.status = MatchProposal.ProposalStatus.APPROVED
             proposal.approved_at = now
             proposal.updated_at = now
@@ -248,6 +383,35 @@ class ApprovalService:
                 remarks=cleaned_remarks,
                 now=now,
             )
+            wardens_to_notify = _involved_wardens(participants)
+            approval_notifs = [
+                Notification(
+                    recipient=p.student,
+                    category=Notification.Category.EXCHANGE_APPROVAL,
+                    title=f"Request Approved by Chief Warden ({p.exchange_request.request_code})",
+                    message=(
+                        f"Your exchange request {p.exchange_request.request_code} for "
+                        f"{_display_name(p.student)} has been approved by Chief Warden {approver_name}. "
+                        f"Your portal room is now updated to {p.to_room.block.hostel.code} Room "
+                        f"{p.to_room.room_number}. Remarks: {cleaned_remarks}"
+                    ),
+                )
+                for p in participants
+            ]
+            approval_notifs.extend(
+                Notification(
+                    recipient=warden,
+                    category=Notification.Category.EXCHANGE_APPROVAL,
+                    title=f"Chief Warden Approved ({proposal.proposal_code})",
+                    message=(
+                        f"Exchange request(s) {req_codes} for {student_names} ({proposal.proposal_code}) "
+                        f"were approved by Chief Warden {approver_name}. Room swap executed. "
+                        f"Remarks: {cleaned_remarks}"
+                    ),
+                )
+                for warden in wardens_to_notify
+            )
+            Notification.objects.bulk_create(approval_notifs)
             record_audit_log(
                 actor=approver,
                 action="PROPOSAL_APPROVED",
@@ -256,13 +420,93 @@ class ApprovalService:
                 summary=f"{approver.role} approved proposal {proposal.proposal_code}.",
                 details={"approval_id": approval_record.id, "remarks": cleaned_remarks},
             )
-            student_recipients = [p.student for p in participants]
+            recipients = [p.student for p in participants] + wardens_to_notify
             transaction.on_commit(
                 lambda: [
                     send_proposal_decision_email(
-                        u, proposal, approved=True, approver=approver, remarks=cleaned_remarks
+                        u,
+                        proposal,
+                        approved=True,
+                        approver=approver,
+                        remarks=cleaned_remarks,
+                        participants=participants,
                     )
-                    for u in student_recipients
+                    for u in recipients
                 ]
             )
             return proposal
+
+    @classmethod
+    def reject_open_request(cls, *, request_id, actor, remarks):
+        """Allow the assigned Warden or Chief Warden to reject an unmatched OPEN exchange request."""
+        role = getattr(actor, "role", None)
+        if role not in ("WARDEN", "CHIEF_WARDEN"):
+            raise PermissionDenied("Only Wardens and Chief Wardens can reject exchange requests.")
+
+        cleaned_remarks = (remarks or "").strip()
+        if not cleaned_remarks:
+            raise ValidationError({"remarks": ["Decision remarks are required."]})
+
+        now = timezone.now()
+        with transaction.atomic():
+            req = (
+                ExchangeRequest.objects.select_for_update()
+                .select_related(
+                    "student",
+                    "current_room__block__hostel",
+                    "desired_room__block__hostel",
+                    "preferred_hostel",
+                    "preferred_block__hostel",
+                )
+                .filter(pk=request_id)
+                .first()
+            )
+            if req is None:
+                raise NotFound("Exchange request not found.")
+
+            if is_warden_only(actor):
+                touched_hostels = {req.current_room.block.hostel.code}
+                if req.desired_room_id:
+                    touched_hostels.add(req.desired_room.block.hostel.code)
+                if req.preferred_hostel_id:
+                    touched_hostels.add(req.preferred_hostel.code)
+                if req.preferred_block_id:
+                    touched_hostels.add(req.preferred_block.hostel.code)
+                if not any(warden_can_manage_hostel(actor, code) for code in touched_hostels):
+                    raise PermissionDenied(
+                        "Wardens can only reject open requests involving their assigned hostel."
+                    )
+
+            if req.status != ExchangeRequest.RequestStatus.OPEN:
+                raise ValidationError(
+                    {"detail": [f"Only OPEN requests can be rejected directly (status: {req.status})."]}
+                )
+
+            req.status = ExchangeRequest.RequestStatus.REJECTED
+            req.updated_at = now
+            req.save(update_fields=["status", "updated_at"])
+
+            actor_name = _display_name(actor)
+            role_label = "Chief Warden" if role == "CHIEF_WARDEN" else "Hostel Warden"
+            student_name = _display_name(req.student)
+            Notification.objects.create(
+                recipient=req.student,
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                title=f"Request Rejected ({req.request_code})",
+                message=(
+                    f"Your exchange request {req.request_code} ({student_name}) was rejected by "
+                    f"{role_label} {actor_name}. Remarks: {cleaned_remarks}"
+                ),
+            )
+            record_audit_log(
+                actor=actor,
+                action="REQUEST_REJECTED",
+                entity_type="ExchangeRequest",
+                entity_id=req.request_code,
+                summary=f"{role_label} {actor_name} rejected open request {req.request_code}.",
+                details={"request_id": req.id, "remarks": cleaned_remarks},
+            )
+            transaction.on_commit(
+                lambda: send_request_rejected_email(req.student, req, actor, cleaned_remarks)
+            )
+            return req

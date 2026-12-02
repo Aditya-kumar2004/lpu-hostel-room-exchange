@@ -14,6 +14,8 @@ from rest_framework.views import APIView
 from accounts.views import IsChiefOrHostelAdmin
 from hostels.models import Block, Hostel, Room, RoomAllocation
 from hostels.permissions import _has_role, is_warden_only, warden_can_manage_hostel
+from notifications.models import Notification
+from .emails import send_request_submitted_warden_email
 from .models import (
     ApprovalRecord,
     AuditLog,
@@ -74,6 +76,52 @@ def _warden_request_scope(user):
         | Q(preferred_hostel__code__iexact=assigned)
         | Q(preferred_block__hostel__code__iexact=assigned)
     )
+
+
+def _notify_wardens_for_request(req):
+    """Create in-app notifications (and return email recipients) for relevant hostel Wardens."""
+    hostel_codes = {req.current_room.block.hostel.code.upper()}
+    if req.desired_room_id:
+        hostel_codes.add(req.desired_room.block.hostel.code.upper())
+    if req.preferred_hostel_id:
+        hostel_codes.add(req.preferred_hostel.code.upper())
+    if req.preferred_block_id:
+        hostel_codes.add(req.preferred_block.hostel.code.upper())
+
+    query = Q()
+    for code in sorted(hostel_codes):
+        query |= Q(hostel__iexact=code)
+    wardens = list(User.objects.filter(role="WARDEN", is_active=True).filter(query).order_by("id"))
+    if not wardens:
+        return []
+
+    student_name = f"{req.student.first_name} {req.student.last_name}".strip() or req.student.email
+    reg_no = f" ({req.student.reg_no})" if getattr(req.student, "reg_no", "") else ""
+    from_desc = f"{req.current_room.block.hostel.code} Room {req.current_room.room_number}"
+    if req.desired_room_id:
+        to_desc = f"{req.desired_room.block.hostel.code} Room {req.desired_room.room_number}"
+    elif req.preferred_block_id:
+        to_desc = f"{req.preferred_block.hostel.code} {req.preferred_block.name}"
+    elif req.preferred_hostel_id:
+        to_desc = f"{req.preferred_hostel.code}"
+    else:
+        to_desc = "Open Hostel Preference"
+
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                recipient=warden,
+                category=Notification.Category.EXCHANGE_MATCH,
+                title=f"New Exchange Request ({req.request_code})",
+                message=(
+                    f"{student_name}{reg_no} submitted exchange request {req.request_code}: "
+                    f"{from_desc} -> {to_desc}."
+                ),
+            )
+            for warden in wardens
+        ]
+    )
+    return wardens
 
 
 class EligibilityCheckView(APIView):
@@ -252,11 +300,19 @@ class ExchangeRequestListCreateView(generics.ListCreateAPIView):
                 summary=f"Submitted exchange request {req.request_code} from Room {alloc_info['room_number']}.",
                 details={"request_id": req.id, "hostel": alloc_info["hostel_code"]},
             )
-            fresh = _base_request_queryset().get(pk=req.pk)
-            return Response(
-                self.get_serializer(fresh).data,
-                status=status.HTTP_201_CREATED,
-            )
+            wardens = _notify_wardens_for_request(req)
+            if wardens:
+                transaction.on_commit(
+                    lambda: [send_request_submitted_warden_email(w, req) for w in wardens]
+                )
+
+        # Immediately scan for mutual or multi-party swap cycles involving the new request.
+        MatchingEngine.run(actor=request.user, dry_run=False, focus_request_id=req.id)
+        fresh = _base_request_queryset().get(pk=req.pk)
+        return Response(
+            self.get_serializer(fresh).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ExchangeRequestDetailView(APIView):
@@ -332,11 +388,13 @@ class ExchangeRequestDetailView(APIView):
                 summary=f"Updated preferences for exchange request {req.request_code}.",
                 details={"request_id": req.id},
             )
-            fresh = _base_request_queryset().get(pk=req.pk)
-            return Response(
-                ExchangeRequestSerializer(fresh, context={"request": request}).data,
-                status=status.HTTP_200_OK,
-            )
+
+        MatchingEngine.run(actor=request.user, dry_run=False, focus_request_id=req.id)
+        fresh = _base_request_queryset().get(pk=req.pk)
+        return Response(
+            ExchangeRequestSerializer(fresh, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
     def delete(self, request, pk):
         return ExchangeRequestWithdrawView().post(request, pk)
@@ -379,6 +437,26 @@ class ExchangeRequestWithdrawView(APIView):
                 ExchangeRequestSerializer(fresh, context={"request": request}).data,
                 status=status.HTTP_200_OK,
             )
+
+
+class ExchangeRequestRejectView(APIView):
+    """Reject an unmatched OPEN exchange request from the assigned Warden or Chief Warden queue."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        serializer = ApprovalDecisionInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        req = ApprovalService.reject_open_request(
+            request_id=pk,
+            actor=request.user,
+            remarks=serializer.validated_data["remarks"],
+        )
+        fresh = _base_request_queryset().get(pk=req.pk)
+        return Response(
+            ExchangeRequestSerializer(fresh, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class ExchangeRequestMatchesView(APIView):
@@ -603,7 +681,14 @@ class ApprovalRecordListView(generics.ListAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        qs = ApprovalRecord.objects.select_related("proposal", "approver", "hostel").all()
+        qs = (
+            ApprovalRecord.objects.select_related("proposal", "approver", "hostel")
+            .prefetch_related(
+                "proposal__participants__student",
+                "proposal__participants__exchange_request",
+            )
+            .all()
+        )
         if user.is_superuser or _has_role(user, {"CHIEF_WARDEN", "HOSTEL_ADMIN"}):
             return qs
         if is_warden_only(user):
@@ -613,6 +698,7 @@ class ApprovalRecordListView(generics.ListAPIView):
             return qs.filter(
                 Q(hostel__code__iexact=assigned)
                 | Q(proposal__participants__from_room__block__hostel__code__iexact=assigned)
+                | Q(proposal__participants__to_room__block__hostel__code__iexact=assigned)
             ).distinct()
         raise PermissionDenied("Only hostel staff may inspect official approval logs.")
 
