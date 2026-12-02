@@ -56,7 +56,11 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',
+    *(
+        ['whitenoise.middleware.WhiteNoiseMiddleware']
+        if not DEBUG or (BASE_DIR / 'staticfiles').exists()
+        else []
+    ),
     'django.contrib.sessions.middleware.SessionMiddleware',
 
     'corsheaders.middleware.CorsMiddleware',

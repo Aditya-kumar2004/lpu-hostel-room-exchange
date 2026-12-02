@@ -19,7 +19,7 @@ from exchanges.models import (
     _generate_code,
 )
 from exchanges.services.eligibility import EligibilityService
-from hostels.models import RoomAllocation
+from hostels.models import Block, Hostel, Room, RoomAllocation
 from notifications.models import Notification
 from policies.models import PolicyConfig, StudentStanding
 
@@ -506,24 +506,27 @@ class MatchingEngine:
         expiry_stats = expire_stale_exchanges(policy=policy)
         now = timezone.now()
 
-        queryset = (
-            ExchangeRequest.objects.select_related(
-                "student",
-                "current_room__block__hostel",
-                "desired_room__block__hostel",
-                "preferred_hostel",
-                "preferred_block__hostel",
-            )
-            .filter(status=ExchangeRequest.RequestStatus.OPEN)
-            .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
-            .order_by("created_at", "id")
-        )
         if hostel_code:
-            queryset = queryset.filter(
-                current_room__block__hostel__code__iexact=hostel_code.strip()
+            target_code = hostel_code.strip()
+            matching_room_ids = list(
+                Room.objects.filter(block__hostel__code__iexact=target_code).values_list(
+                    "id", flat=True
+                )
+            )
+            queryset = ExchangeRequest.objects.filter(
+                status=ExchangeRequest.RequestStatus.OPEN,
+                current_room_id__in=matching_room_ids,
+            )
+        else:
+            queryset = ExchangeRequest.objects.filter(
+                status=ExchangeRequest.RequestStatus.OPEN
             )
 
-        open_requests = list(queryset)
+        open_requests = list(
+            queryset.filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now)).order_by(
+                "created_at", "id"
+            )
+        )
         if not open_requests:
             return {
                 "dry_run": dry_run,
@@ -538,16 +541,56 @@ class MatchingEngine:
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
             }
 
+        # Populate all foreign keys via flat indexed PK queries to avoid PostgreSQL join-planner stalls.
+        from django.contrib.auth import get_user_model
+
+        UserModel = get_user_model()
         student_ids = {r.student_id for r in open_requests}
+        students_map = {
+            u.id: u
+            for u in UserModel.objects.only(
+                "id", "email", "first_name", "last_name", "reg_no", "is_active", "role"
+            ).filter(pk__in=student_ids)
+        }
+
+        room_ids = {r.current_room_id for r in open_requests} | {
+            r.desired_room_id for r in open_requests if r.desired_room_id
+        }
+        rooms_map = Room.objects.in_bulk(room_ids) if room_ids else {}
+
+        block_ids = {rm.block_id for rm in rooms_map.values()} | {
+            r.preferred_block_id for r in open_requests if r.preferred_block_id
+        }
+        blocks_map = Block.objects.in_bulk(block_ids) if block_ids else {}
+
+        hostel_ids = {blk.hostel_id for blk in blocks_map.values()} | {
+            r.preferred_hostel_id for r in open_requests if r.preferred_hostel_id
+        }
+        hostels_map = Hostel.objects.in_bulk(hostel_ids) if hostel_ids else {}
+
+        for blk in blocks_map.values():
+            blk.hostel = hostels_map[blk.hostel_id]
+        for rm in rooms_map.values():
+            rm.block = blocks_map[rm.block_id]
+        for req in open_requests:
+            req.student = students_map[req.student_id]
+            req.current_room = rooms_map[req.current_room_id]
+            if req.desired_room_id and req.desired_room_id in rooms_map:
+                req.desired_room = rooms_map[req.desired_room_id]
+            if req.preferred_block_id and req.preferred_block_id in blocks_map:
+                req.preferred_block = blocks_map[req.preferred_block_id]
+            if req.preferred_hostel_id and req.preferred_hostel_id in hostels_map:
+                req.preferred_hostel = hostels_map[req.preferred_hostel_id]
+
+        standings_map = {
+            s.student_id: s for s in StudentStanding.objects.filter(student_id__in=student_ids)
+        }
         active_alloc_map = dict(
             RoomAllocation.objects.filter(
                 student_id__in=student_ids,
                 status=RoomAllocation.AllocationStatus.ACTIVE,
             ).values_list("student_id", "room_id")
         )
-        standings_map = {
-            s.student_id: s for s in StudentStanding.objects.filter(student_id__in=student_ids)
-        }
         last_transfer_map = {
             row["student_id"]: row["latest"]
             for row in TransferRecord.objects.filter(student_id__in=student_ids)
