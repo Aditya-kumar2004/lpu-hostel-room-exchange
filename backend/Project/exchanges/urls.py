@@ -6,6 +6,7 @@ from .views import (
     EligibilityCheckView,
     ExchangeAnalyticsView,
     ExchangeRequestDetailView,
+    ExchangeRequestApproveView,
     ExchangeRequestListCreateView,
     ExchangeRequestMatchesView,
     ExchangeRequestRejectView,
@@ -29,6 +30,11 @@ urlpatterns = [
         "exchanges/requests/<int:pk>/withdraw/",
         ExchangeRequestWithdrawView.as_view(),
         name="exchange-request-withdraw",
+    ),
+    path(
+        "exchanges/requests/<int:pk>/approve/",
+        ExchangeRequestApproveView.as_view(),
+        name="exchange-request-approve",
     ),
     path(
         "exchanges/requests/<int:pk>/reject/",

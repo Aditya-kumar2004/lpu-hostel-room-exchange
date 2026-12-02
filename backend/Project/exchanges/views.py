@@ -47,6 +47,14 @@ def _base_request_queryset():
     active_part_qs = ProposalParticipant.objects.select_related("proposal").filter(
         proposal__status__in=MatchProposal.ACTIVE_STATUSES
     )
+    all_part_qs = (
+        ProposalParticipant.objects.select_related("proposal", "to_room__block__hostel")
+        .prefetch_related("proposal__approvals__approver", "proposal__participants__student")
+        .order_by("-id")
+    )
+    desired_active_allocs = RoomAllocation.objects.filter(
+        status=RoomAllocation.AllocationStatus.ACTIVE
+    )
     return (
         ExchangeRequest.objects.select_related(
             "student",
@@ -60,7 +68,17 @@ def _base_request_queryset():
                 "proposal_participations",
                 queryset=active_part_qs,
                 to_attr="_prefetched_active_proposals",
-            )
+            ),
+            Prefetch(
+                "proposal_participations",
+                queryset=all_part_qs,
+                to_attr="_prefetched_all_proposals",
+            ),
+            Prefetch(
+                "desired_room__allocations",
+                queryset=desired_active_allocs,
+                to_attr="_prefetched_desired_active_allocs",
+            ),
         )
         .all()
     )
@@ -437,6 +455,26 @@ class ExchangeRequestWithdrawView(APIView):
                 ExchangeRequestSerializer(fresh, context={"request": request}).data,
                 status=status.HTTP_200_OK,
             )
+
+
+class ExchangeRequestApproveView(APIView):
+    """Stage-1 Warden approval of an OPEN request targeting a vacant room -> Chief Warden."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        serializer = ApprovalDecisionInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        req = ApprovalService.approve_open_request(
+            request_id=pk,
+            actor=request.user,
+            remarks=serializer.validated_data["remarks"],
+        )
+        fresh = _base_request_queryset().get(pk=req.pk)
+        return Response(
+            ExchangeRequestSerializer(fresh, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class ExchangeRequestRejectView(APIView):

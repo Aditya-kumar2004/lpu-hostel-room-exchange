@@ -19,6 +19,9 @@ export const exchangeService = {
   async withdrawRequest(id) {
     return (await api.post(`/api/exchanges/requests/${id}/withdraw/`)).data;
   },
+  async approveOpenRequest(id, payload) {
+    return (await api.post(`/api/exchanges/requests/${id}/approve/`, payload)).data;
+  },
   async rejectOpenRequest(id, payload) {
     return (await api.post(`/api/exchanges/requests/${id}/reject/`, payload)).data;
   },

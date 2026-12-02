@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from hostels.models import Block, Hostel, Room
+from hostels.models import Block, Hostel, Room, RoomAllocation
 from policies.models import PolicyConfig
 from .models import (
     ApprovalRecord,
@@ -72,6 +72,7 @@ class ExchangeRequestSerializer(serializers.ModelSerializer):
     preferred_hostel_detail = serializers.SerializerMethodField()
     preferred_block_detail = serializers.SerializerMethodField()
     active_proposal = serializers.SerializerMethodField()
+    tracking = serializers.SerializerMethodField()
 
     class Meta:
         model = ExchangeRequest
@@ -99,6 +100,7 @@ class ExchangeRequestSerializer(serializers.ModelSerializer):
             "eligibility_checked_at",
             "expires_at",
             "active_proposal",
+            "tracking",
             "created_at",
             "updated_at",
         ]
@@ -120,6 +122,7 @@ class ExchangeRequestSerializer(serializers.ModelSerializer):
             "eligibility_checked_at",
             "expires_at",
             "active_proposal",
+            "tracking",
             "created_at",
             "updated_at",
         ]
@@ -132,7 +135,20 @@ class ExchangeRequestSerializer(serializers.ModelSerializer):
         return _room_summary(obj.current_room)
 
     def get_desired_room_detail(self, obj):
-        return _room_summary(obj.desired_room)
+        summary = _room_summary(obj.desired_room)
+        if summary is None:
+            return None
+        prefetched_allocs = getattr(obj.desired_room, "_prefetched_desired_active_allocs", None)
+        if prefetched_allocs is not None:
+            occupied = len(prefetched_allocs)
+        else:
+            occupied = RoomAllocation.objects.filter(
+                room_id=obj.desired_room_id,
+                status=RoomAllocation.AllocationStatus.ACTIVE,
+            ).count()
+        summary["occupied_beds"] = occupied
+        summary["has_vacant_bed"] = occupied < obj.desired_room.capacity
+        return summary
 
     def get_preferred_hostel_detail(self, obj):
         if obj.preferred_hostel is None:
@@ -176,6 +192,76 @@ class ExchangeRequestSerializer(serializers.ModelSerializer):
             "proposal_status": part.proposal.status,
             "proposal_type": part.proposal.proposal_type,
             "response_status": part.response_status,
+        }
+
+    def get_tracking(self, obj):
+        prefetched = getattr(obj, "_prefetched_all_proposals", None)
+        if prefetched is not None:
+            parts = list(prefetched)
+        else:
+            parts = list(
+                ProposalParticipant.objects.select_related("proposal", "to_room__block__hostel")
+                .prefetch_related("proposal__approvals__approver")
+                .filter(exchange_request=obj)
+                .order_by("-id")
+            )
+
+        selected_part = next(
+            (
+                p
+                for p in parts
+                if p.proposal.status not in (MatchProposal.ProposalStatus.CANCELLED, MatchProposal.ProposalStatus.EXPIRED)
+            ),
+            parts[0] if parts else None,
+        )
+        proposal = selected_part.proposal if selected_part else None
+        approval_rows = (
+            sorted(proposal.approvals.all(), key=lambda a: (a.decided_at, a.id))
+            if proposal is not None
+            else []
+        )
+        warden_apv = next((a for a in approval_rows if a.approver_role == "WARDEN"), None)
+        chief_apv = next((a for a in approval_rows if a.approver_role == "CHIEF_WARDEN"), None)
+
+        def _apv_dict(apv):
+            if apv is None:
+                return None
+            name = f"{apv.approver.first_name} {apv.approver.last_name}".strip() or apv.approver.email
+            return {
+                "approver_name": name,
+                "approver_role": apv.approver_role,
+                "decision": apv.decision,
+                "remarks": apv.remarks,
+                "decided_at": apv.decided_at,
+            }
+
+        prop_status = proposal.status if proposal else None
+        if obj.status == ExchangeRequest.RequestStatus.APPROVED:
+            stage = "APPROVED"
+        elif obj.status == ExchangeRequest.RequestStatus.REJECTED:
+            stage = "REJECTED"
+        elif prop_status == MatchProposal.ProposalStatus.PENDING_CHIEF_WARDEN_APPROVAL:
+            stage = "PENDING_CHIEF_WARDEN"
+        elif prop_status == MatchProposal.ProposalStatus.PENDING_WARDEN_APPROVAL:
+            stage = "PENDING_WARDEN"
+        elif prop_status == MatchProposal.ProposalStatus.PENDING_ACCEPTANCE:
+            stage = "PENDING_CONSENT"
+        else:
+            stage = obj.status
+
+        return {
+            "stage": stage,
+            "proposal_code": proposal.proposal_code if proposal else None,
+            "proposal_type": proposal.proposal_type if proposal else None,
+            "proposal_status": prop_status,
+            "warden_decision": _apv_dict(warden_apv),
+            "chief_warden_decision": _apv_dict(chief_apv),
+            "approvals": [_apv_dict(a) for a in approval_rows],
+            "target_room_label": (
+                f"{selected_part.to_room.block.hostel.code} Room {selected_part.to_room.room_number}"
+                if selected_part and selected_part.to_room_id
+                else None
+            ),
         }
 
     def validate(self, attrs):

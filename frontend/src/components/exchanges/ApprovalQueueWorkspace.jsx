@@ -200,9 +200,13 @@ function ApprovalProposalCard({ proposal, userRole, busy, onDecide }) {
   );
 }
 
-function StudentOpenRequestCard({ req, userRole, busy, onReject }) {
+function StudentOpenRequestCard({ req, userRole, busy, onApprove, onReject }) {
   const [remarks, setRemarks] = useState("");
   const canReject = req.status === "OPEN" && (userRole === "WARDEN" || userRole === "CHIEF_WARDEN");
+  const canApproveOpen =
+    req.status === "OPEN" &&
+    userRole === "WARDEN" &&
+    Boolean(req.desired_room_detail?.has_vacant_bed);
 
   const targetText = req.desired_room_detail
     ? `${req.desired_room_detail.hostel_code} Room ${req.desired_room_detail.room_number}`
@@ -223,6 +227,20 @@ function StudentOpenRequestCard({ req, userRole, busy, onReject }) {
           {req.allow_cross_hostel && (
             <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
               Cross-Hostel
+            </span>
+          )}
+          {req.status === "OPEN" && req.desired_room_detail && (
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                req.desired_room_detail.has_vacant_bed
+                  ? "bg-emerald-50 text-emerald-700"
+                  : "bg-amber-50 text-amber-800",
+              )}
+            >
+              {req.desired_room_detail.has_vacant_bed
+                ? "Vacant Bed Available"
+                : `Room Full (${req.desired_room_detail.occupied_beds}/${req.desired_room_detail.capacity}) · Needs Peer Swap`}
             </span>
           )}
         </div>
@@ -264,29 +282,64 @@ function StudentOpenRequestCard({ req, userRole, busy, onReject }) {
         </div>
       )}
 
-      {canReject && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/75 pt-2.5">
+      {Array.isArray(req.tracking?.approvals) && req.tracking.approvals.length > 0 && (
+        <div className="mt-2.5 space-y-1 rounded-xl border border-border/80 bg-blue-wash/40 p-2.5">
+          {req.tracking.approvals.map((apv, idx) => (
+            <p key={`${req.id}-apv-${idx}`} className="text-[11px] text-navy-900">
+              <strong>
+                {apv.approver_role === "CHIEF_WARDEN" ? "Chief Warden" : "Hostel Warden"}{" "}
+                {apv.approver_name} ({apv.decision}):
+              </strong>{" "}
+              <span className="text-muted-foreground">{apv.remarks}</span>
+            </p>
+          ))}
+        </div>
+      )}
+
+      {(canReject || canApproveOpen) && (
+        <div className="mt-3 space-y-2 border-t border-border/75 pt-2.5">
           <input
             value={remarks}
             onChange={(e) => setRemarks(e.target.value)}
-            placeholder="Mandatory remarks to reject this open request…"
-            className="min-w-[220px] flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
+            placeholder="Mandatory approval or rejection remarks…"
+            className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
           />
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              if (!remarks.trim()) {
-                toast.error("Please enter remarks before rejecting.");
-                return;
-              }
-              onReject({ id: req.id, remarks: remarks.trim() });
-            }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
-          >
-            <XCircle className="size-3.5" />
-            <span>Reject Request</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {canReject && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!remarks.trim()) {
+                    toast.error("Please enter remarks before rejecting.");
+                    return;
+                  }
+                  onReject({ id: req.id, remarks: remarks.trim() });
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+              >
+                <XCircle className="size-3.5" />
+                <span>Reject Request</span>
+              </button>
+            )}
+            {canApproveOpen && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!remarks.trim()) {
+                    toast.error("Please enter approval remarks before sending to Chief Warden.");
+                    return;
+                  }
+                  onApprove({ id: req.id, remarks: remarks.trim() });
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-lpu-orange px-4 py-1.5 text-xs font-bold text-primary-foreground shadow-sm transition hover:brightness-110 disabled:opacity-60"
+              >
+                <CheckCircle2 className="size-3.5" />
+                <span>Approve &amp; Send to Chief Warden</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
     </article>
@@ -390,6 +443,19 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
     },
   });
 
+  const approveRequestMutation = useMutation({
+    mutationFn: ({ id, remarks }) => exchangeService.approveOpenRequest(id, { remarks }),
+    onSuccess: (updated) => {
+      invalidateExchangeQueries();
+      toast.success(
+        `Approved ${updated.request_code} and forwarded to Chief Warden for final approval.`,
+      );
+    },
+    onError: (err) => {
+      toast.error(extractApiError(err, "Could not approve and forward request."));
+    },
+  });
+
   const requestsList = useMemo(() => (Array.isArray(requests) ? requests : []), [requests]);
   const proposalsList = useMemo(() => (Array.isArray(proposals) ? proposals : []), [proposals]);
   const historyList = useMemo(
@@ -400,6 +466,16 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
     () => requestsList.filter((r) => r.status === "OPEN").length,
     [requestsList],
   );
+  const openVacantRequests = useMemo(() => {
+    if (displayUser?.role !== "WARDEN") return [];
+    const assigned = (displayUser?.hostel || "").trim().toUpperCase();
+    return requestsList.filter(
+      (r) =>
+        r.status === "OPEN" &&
+        r.desired_room_detail?.has_vacant_bed &&
+        (!assigned || r.current_room_detail?.hostel_code?.toUpperCase() === assigned),
+    );
+  }, [requestsList, displayUser?.role, displayUser?.hostel]);
 
   const actionableQueue = useMemo(() => {
     if (displayUser?.role === "WARDEN") {
@@ -415,6 +491,8 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
     );
   }, [proposalsList, displayUser?.role]);
 
+  const queueTotalCount = actionableQueue.length + openVacantRequests.length;
+
   const crossHostelList = useMemo(
     () => proposalsList.filter((p) => p.is_cross_hostel),
     [proposalsList],
@@ -427,7 +505,7 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
   const stats = [
     {
       label: "Pending Review",
-      value: actionableQueue.length,
+      value: queueTotalCount,
       icon: Clock,
       tone: "bg-lpu-orange/15 text-lpu-orange",
     },
@@ -477,8 +555,8 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
           badge={
             isHistoryPage
               ? `${historyList.length} ${historyList.length === 1 ? "Decision" : "Decisions"} Recorded`
-              : actionableQueue.length > 0
-                ? `${actionableQueue.length} Awaiting Decision`
+              : queueTotalCount > 0
+                ? `${queueTotalCount} Awaiting Decision`
                 : "Queue Clear"
           }
           subtitle={
@@ -494,7 +572,7 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/90 bg-card px-4 py-2.5 shadow-sm">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                ["QUEUE", `Pending Queue (${actionableQueue.length})`, ClipboardCheck],
+                ["QUEUE", `Pending Queue (${queueTotalCount})`, ClipboardCheck],
                 ["REQUESTS", `Student Requests (${requestsList.length})`, ListChecks],
                 ["CROSS", `Cross-Hostel (${crossHostelList.length})`, Repeat],
                 ["ALL", `All Scoped Proposals (${proposalsList.length})`, ShieldCheck],
@@ -606,7 +684,8 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
                   key={req.id}
                   req={req}
                   userRole={displayUser?.role}
-                  busy={rejectRequestMutation.isPending}
+                  busy={rejectRequestMutation.isPending || approveRequestMutation.isPending}
+                  onApprove={(payload) => approveRequestMutation.mutate(payload)}
                   onReject={(payload) => rejectRequestMutation.mutate(payload)}
                 />
               ))}
@@ -617,7 +696,8 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
             <Loader2 className="mr-2 size-4 animate-spin text-lpu-orange" />
             <span>Loading scoped proposals…</span>
           </div>
-        ) : displayedProposals.length === 0 ? (
+        ) : displayedProposals.length === 0 &&
+          !(activeTab === "QUEUE" && openVacantRequests.length > 0) ? (
           <div className="rounded-2xl border border-dashed border-border bg-card px-4 py-12 text-center text-xs text-muted-foreground">
             No proposals currently require attention in this tab.
           </div>
@@ -632,6 +712,17 @@ function ApprovalQueueWorkspaceInner({ initialTab = "QUEUE" }) {
                 onDecide={(payload) => decisionMutation.mutate(payload)}
               />
             ))}
+            {activeTab === "QUEUE" &&
+              openVacantRequests.map((req) => (
+                <StudentOpenRequestCard
+                  key={`open-vacant-${req.id}`}
+                  req={req}
+                  userRole={displayUser?.role}
+                  busy={rejectRequestMutation.isPending || approveRequestMutation.isPending}
+                  onApprove={(payload) => approveRequestMutation.mutate(payload)}
+                  onReject={(payload) => rejectRequestMutation.mutate(payload)}
+                />
+              ))}
           </div>
         )}
       </div>

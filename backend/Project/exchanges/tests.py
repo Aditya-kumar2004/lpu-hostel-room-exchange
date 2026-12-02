@@ -1189,6 +1189,93 @@ class ApprovalWorkflowTests(APITestCase):
             ).exists()
         )
 
+    def test_open_vacant_request_warden_approve_forwards_to_chief_warden_and_executes(self):
+        vacant_room = Room.objects.create(
+            block=self.b5, room_number="B-905", floor=9, capacity=2, room_type=Room.RoomType.DOUBLE
+        )
+        self.client.force_authenticate(user=self.students_bh5[2])
+        req_res = self.client.post(
+            reverse("exchange-request-list-create"),
+            {"desired_room": vacant_room.id, "reason": "Move into vacant double bed"},
+            format="json",
+        )
+        self.assertEqual(req_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(req_res.data["status"], ExchangeRequest.RequestStatus.OPEN)
+        self.assertTrue(req_res.data["desired_room_detail"]["has_vacant_bed"])
+        req_id = req_res.data["id"]
+
+        # Chief Warden cannot bypass Warden for Stage-1 approval on open request
+        approve_req_url = reverse("exchange-request-approve", kwargs={"pk": req_id})
+        self.client.force_authenticate(user=self.chief)
+        self.assertEqual(
+            self.client.post(
+                approve_req_url, {"remarks": "Premature CW"}, format="json"
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Warden approves with remarks -> forwards to Chief Warden & notifies Chief Warden + Student
+        self.client.force_authenticate(user=self.warden_bh5)
+        with self.captureOnCommitCallbacks(execute=True):
+            w_fwd = self.client.post(
+                approve_req_url,
+                {"remarks": "Bed verified vacant in B-905; recommending transfer."},
+                format="json",
+            )
+        self.assertEqual(w_fwd.status_code, status.HTTP_200_OK)
+        self.assertEqual(w_fwd.data["status"], ExchangeRequest.RequestStatus.PENDING_APPROVAL)
+        self.assertEqual(w_fwd.data["tracking"]["stage"], "PENDING_CHIEF_WARDEN")
+        self.assertEqual(
+            w_fwd.data["tracking"]["warden_decision"]["remarks"],
+            "Bed verified vacant in B-905; recommending transfer.",
+        )
+        prop_id = w_fwd.data["active_proposal"]["proposal_id"]
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.chief,
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                message__icontains=req_res.data["request_code"],
+            ).exists()
+        )
+
+        # Student hasn't moved yet until Chief Warden gives final approval
+        self.students_bh5[2].refresh_from_db()
+        self.assertEqual(self.students_bh5[2].room, self.rooms_bh5[2].room_number)
+
+        # Chief Warden gives final approval -> moves student room + notifies Student & Warden + updates tracker
+        self.client.force_authenticate(user=self.chief)
+        with self.captureOnCommitCallbacks(execute=True):
+            cw_ok = self.client.post(
+                reverse("exchange-proposal-approve", kwargs={"pk": prop_id}),
+                {"remarks": "Chief Warden final approval granted."},
+                format="json",
+            )
+        self.assertEqual(cw_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(cw_ok.data["status"], MatchProposal.ProposalStatus.APPROVED)
+
+        self.students_bh5[2].refresh_from_db()
+        self.assertEqual(self.students_bh5[2].room, "B-905")
+        self.assertEqual(
+            RoomAllocation.objects.get(
+                student=self.students_bh5[2], status=RoomAllocation.AllocationStatus.ACTIVE
+            ).room_id,
+            vacant_room.id,
+        )
+        self.client.force_authenticate(user=self.students_bh5[2])
+        tracked = self.client.get(reverse("exchange-request-detail", kwargs={"pk": req_id}))
+        self.assertEqual(tracked.data["tracking"]["stage"], "APPROVED")
+        self.assertEqual(
+            tracked.data["tracking"]["chief_warden_decision"]["remarks"],
+            "Chief Warden final approval granted.",
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.warden_bh5,
+                category=Notification.Category.EXCHANGE_APPROVAL,
+                message__icontains="Chief Warden",
+            ).exists()
+        )
+
     def test_warden_reject_and_escalate_to_chief_warden(self):
         from exchanges.models import ApprovalRecord
 

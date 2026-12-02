@@ -147,9 +147,16 @@ function WardenOverviewPage() {
   const proposalsList = useMemo(() => (Array.isArray(proposals) ? proposals : []), [proposals]);
   const approvalsList = useMemo(() => (Array.isArray(approvals) ? approvals : []), [approvals]);
 
-  const pendingReviewCount = proposalsList.filter(
+  const pendingProposalReviewCount = proposalsList.filter(
     (p) => p.status === "PENDING_WARDEN_APPROVAL" && !p.is_cross_hostel,
   ).length;
+  const openVacantReviewCount = requestsList.filter(
+    (r) =>
+      r.status === "OPEN" &&
+      r.desired_room_detail?.has_vacant_bed &&
+      (!assignedHostelCode || r.current_room_detail?.hostel_code === assignedHostelCode),
+  ).length;
+  const pendingReviewCount = pendingProposalReviewCount + openVacantReviewCount;
   const approvedCount = approvalsList.filter((a) => a.decision === "APPROVED").length;
   const rejectedCount = approvalsList.filter((a) => a.decision === "REJECTED").length;
   const totalDistCount = pendingReviewCount + approvedCount + rejectedCount;

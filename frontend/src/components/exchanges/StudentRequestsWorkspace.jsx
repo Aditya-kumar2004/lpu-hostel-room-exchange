@@ -78,6 +78,7 @@ export function StudentRequestsWorkspace({ focusCreate = false }) {
     queryFn: () =>
       exchangeService.listRequests(statusFilter ? { status: statusFilter } : undefined),
     enabled: Boolean(displayUser),
+    refetchInterval: 30000,
     retry: false,
   });
 
@@ -558,6 +559,76 @@ export function StudentRequestsWorkspace({ focusCreate = false }) {
                     </p>
                     {req.reason && (
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{req.reason}</p>
+                    )}
+
+                    {/* Live 4-Stage Student Request Tracker */}
+                    {req.tracking && (
+                      <div className="mt-2.5 rounded-xl border border-border/80 bg-blue-wash/55 p-2.5">
+                        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                          {[
+                            {
+                              label: "1. Submitted",
+                              done: true,
+                            },
+                            {
+                              label:
+                                req.tracking.proposal_type === "VACANT"
+                                  ? "2. Vacant Room"
+                                  : "2. Peer Match",
+                              done: Boolean(req.tracking.proposal_code),
+                            },
+                            {
+                              label: "3. Warden Review",
+                              done: Boolean(req.tracking.warden_decision),
+                              rejected: req.tracking.warden_decision?.decision === "REJECTED",
+                              active: req.tracking.stage === "PENDING_WARDEN",
+                            },
+                            {
+                              label: "4. Chief Warden Final",
+                              done: req.status === "APPROVED",
+                              rejected: req.tracking.chief_warden_decision?.decision === "REJECTED",
+                              active: req.tracking.stage === "PENDING_CHIEF_WARDEN",
+                            },
+                          ].map((step) => (
+                            <div
+                              key={step.label}
+                              className={cn(
+                                "rounded-lg border px-2 py-1 text-[10px] font-bold",
+                                step.rejected
+                                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                                  : step.done
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : step.active
+                                      ? "border-lpu-orange/35 bg-lpu-orange/15 text-lpu-orange"
+                                      : "border-border/70 bg-card text-muted-foreground",
+                              )}
+                            >
+                              {step.label}
+                              {step.done ? " ✓" : step.rejected ? " ✕" : step.active ? " •" : ""}
+                            </div>
+                          ))}
+                        </div>
+
+                        {Array.isArray(req.tracking.approvals) &&
+                          req.tracking.approvals.length > 0 && (
+                            <div className="mt-2 space-y-1">
+                              {req.tracking.approvals.map((apv, idx) => (
+                                <p
+                                  key={`${req.id}-apv-${idx}`}
+                                  className="rounded-lg bg-card px-2 py-1 text-[11px] text-navy-900"
+                                >
+                                  <span className="font-bold">
+                                    {apv.approver_role === "CHIEF_WARDEN"
+                                      ? "Chief Warden"
+                                      : "Hostel Warden"}{" "}
+                                    {apv.approver_name} ({apv.decision}):
+                                  </span>{" "}
+                                  <span className="text-muted-foreground">{apv.remarks}</span>
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                      </div>
                     )}
 
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">

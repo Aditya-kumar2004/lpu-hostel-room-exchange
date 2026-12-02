@@ -111,6 +111,7 @@ class MatchProposal(models.Model):
     """Detected direct 2-party swap or multi-party (3-5) rotation cycle awaiting consent/approval."""
 
     class ProposalType(models.TextChoices):
+        VACANT = "VACANT", "Direct Vacant-Bed Move"
         DIRECT = "DIRECT", "2-Party Direct Swap"
         CYCLE_3 = "CYCLE_3", "3-Party Cycle"
         CYCLE_4 = "CYCLE_4", "4-Party Cycle"
@@ -137,7 +138,7 @@ class MatchProposal(models.Model):
     proposal_code = models.CharField(max_length=24, unique=True, editable=False)
     proposal_type = models.CharField(max_length=16, choices=ProposalType.choices)
     cycle_length = models.PositiveSmallIntegerField(
-        validators=[MinValueValidator(2), MaxValueValidator(5)]
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
     is_cross_hostel = models.BooleanField(default=False)
     cycle_signature = models.CharField(max_length=255, db_index=True)

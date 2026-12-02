@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
@@ -17,11 +19,13 @@ from exchanges.models import (
     ProposalParticipant,
 )
 from exchanges.services.audit import record_audit_log
+from exchanges.services.eligibility import EligibilityService
 from exchanges.services.matcher import expire_stale_exchanges
 from exchanges.services.transfers import TransferExecutionService
-from hostels.models import RoomAllocation
+from hostels.models import Room, RoomAllocation
 from hostels.permissions import is_warden_only, warden_can_manage_hostel
 from notifications.models import Notification
+from policies.models import PolicyConfig
 
 User = get_user_model()
 
@@ -508,5 +512,220 @@ class ApprovalService:
             )
             transaction.on_commit(
                 lambda: send_request_rejected_email(req.student, req, actor, cleaned_remarks)
+            )
+            return req
+
+    @classmethod
+    def approve_open_request(cls, *, request_id, actor, remarks):
+        """Stage-1 Warden approval of an OPEN request targeting a vacant desired room -> Chief Warden."""
+        expire_stale_exchanges()
+        role = getattr(actor, "role", None)
+        if role != "WARDEN":
+            raise PermissionDenied(
+                "Only the Hostel Warden can perform Stage-1 approval to forward an open request."
+            )
+
+        cleaned_remarks = (remarks or "").strip()
+        if not cleaned_remarks:
+            raise ValidationError({"remarks": ["Decision remarks are required."]})
+
+        policy = PolicyConfig.get_active()
+        now = timezone.now()
+        with transaction.atomic():
+            req = (
+                ExchangeRequest.objects.select_for_update()
+                .select_related(
+                    "student",
+                    "current_room__block__hostel",
+                    "desired_room__block__hostel",
+                )
+                .filter(pk=request_id)
+                .first()
+            )
+            if req is None:
+                raise NotFound("Exchange request not found.")
+
+            src_hostel = req.current_room.block.hostel
+            if not warden_can_manage_hostel(actor, src_hostel.code):
+                raise PermissionDenied(
+                    "Only the Warden assigned to the student's current hostel can approve and forward this request."
+                )
+
+            if req.status != ExchangeRequest.RequestStatus.OPEN:
+                raise ValidationError(
+                    {"detail": [f"Only OPEN requests can be forwarded directly (current status: {req.status})."]}
+                )
+            if req.desired_room_id is None:
+                raise ValidationError(
+                    {
+                        "detail": [
+                            "Direct Warden approval requires a specific desired room with a vacant bed; "
+                            "general preferences must match with a peer swap cycle."
+                        ]
+                    }
+                )
+            if ProposalParticipant.objects.filter(
+                student=req.student,
+                proposal__status__in=MatchProposal.ACTIVE_STATUSES,
+            ).exists():
+                raise ValidationError(
+                    {"detail": ["Student already belongs to an active match proposal."]}
+                )
+
+            # Lock student row and involved rooms in deterministic PK order.
+            User.objects.select_for_update().get(pk=req.student_id)
+            room_ids = sorted({req.current_room_id, req.desired_room_id})
+            rooms_map = {
+                r.id: r
+                for r in Room.objects.select_for_update()
+                .select_related("block__hostel")
+                .filter(pk__in=room_ids)
+                .order_by("id")
+            }
+            dst_room = rooms_map.get(req.desired_room_id)
+            if dst_room is None or not dst_room.is_active or not dst_room.block.hostel.is_active:
+                raise ValidationError({"detail": ["Target desired room is inactive or missing."]})
+
+            occ_count = (
+                RoomAllocation.objects.select_for_update()
+                .filter(room_id=dst_room.id, status=RoomAllocation.AllocationStatus.ACTIVE)
+                .count()
+            )
+            if occ_count >= dst_room.capacity:
+                raise ValidationError(
+                    {
+                        "detail": [
+                            f"Room {dst_room.room_number} is currently full ({occ_count}/{dst_room.capacity} beds); "
+                            "awaiting a peer exchange request to swap out."
+                        ]
+                    }
+                )
+
+            report = EligibilityService.evaluate(
+                student=req.student,
+                policy=policy,
+                desired_room=dst_room,
+                preferred_hostel=dst_room.block.hostel,
+                preferred_block=dst_room.block,
+                preferred_room_type=req.preferred_room_type or dst_room.room_type,
+                allow_cross_hostel=bool(
+                    req.allow_cross_hostel or src_hostel.id != dst_room.block.hostel_id
+                ),
+                ignore_request_id=req.id,
+            )
+            if not report["eligible"]:
+                raise ValidationError(
+                    {
+                        "detail": [r["message"] for r in report["reasons"]],
+                    }
+                )
+
+            is_cross = src_hostel.id != dst_room.block.hostel_id
+            proposal = MatchProposal.objects.create(
+                proposal_type=MatchProposal.ProposalType.VACANT,
+                cycle_length=1,
+                is_cross_hostel=is_cross,
+                cycle_signature=f"VACANT:{req.id}",
+                status=MatchProposal.ProposalStatus.PENDING_CHIEF_WARDEN_APPROVAL,
+                expires_at=now + timedelta(hours=policy.proposal_validity_hours),
+                all_accepted_at=now,
+                created_by=actor,
+            )
+            part = ProposalParticipant.objects.create(
+                proposal=proposal,
+                exchange_request=req,
+                student=req.student,
+                sequence_order=0,
+                from_room=req.current_room,
+                to_room=dst_room,
+                response_status=ProposalParticipant.ResponseStatus.ACCEPTED,
+                responded_at=now,
+                response_remarks="Student request confirmed for direct vacant-bed move.",
+            )
+            approval_record = ApprovalRecord.objects.create(
+                proposal=proposal,
+                approver=actor,
+                approver_role=actor.role,
+                hostel=src_hostel,
+                decision=ApprovalRecord.Decision.APPROVED,
+                remarks=cleaned_remarks,
+            )
+
+            req.status = ExchangeRequest.RequestStatus.PENDING_APPROVAL
+            req.updated_at = now
+            req.save(update_fields=["status", "updated_at"])
+
+            warden_name = _display_name(actor)
+            student_name = _display_name(req.student)
+            chief_wardens = list(
+                User.objects.filter(role="CHIEF_WARDEN", is_active=True).order_by("id")
+            )
+            notifs = [
+                Notification(
+                    recipient=cw,
+                    category=Notification.Category.EXCHANGE_APPROVAL,
+                    title=f"Warden Approved — Final Review ({proposal.proposal_code})",
+                    message=(
+                        f"Warden {warden_name} ({src_hostel.code}) approved {req.request_code} for "
+                        f"{student_name} ({src_hostel.code} Room {req.current_room.room_number} -> "
+                        f"{dst_room.block.hostel.code} Room {dst_room.room_number}) and forwarded it "
+                        f"for Chief Warden final approval. Remarks: {cleaned_remarks}"
+                    ),
+                )
+                for cw in chief_wardens
+            ]
+            notifs.append(
+                Notification(
+                    recipient=req.student,
+                    category=Notification.Category.EXCHANGE_APPROVAL,
+                    title=f"Warden Approved ({req.request_code})",
+                    message=(
+                        f"Your exchange request {req.request_code} for {student_name} "
+                        f"(Room {req.current_room.room_number} -> {dst_room.block.hostel.code} "
+                        f"Room {dst_room.room_number}) was approved by Warden {warden_name} and "
+                        f"forwarded to the Chief Warden for final approval. Remarks: {cleaned_remarks}"
+                    ),
+                )
+            )
+            Notification.objects.bulk_create(notifs)
+
+            record_audit_log(
+                actor=actor,
+                action="REQUEST_WARDEN_APPROVED_VACANT",
+                entity_type="MatchProposal",
+                entity_id=proposal.proposal_code,
+                summary=(
+                    f"Warden {warden_name} approved open request {req.request_code} and forwarded "
+                    f"{proposal.proposal_code} to Chief Warden."
+                ),
+                details={
+                    "approval_id": approval_record.id,
+                    "request_id": req.id,
+                    "remarks": cleaned_remarks,
+                },
+            )
+            participants = [part]
+            transaction.on_commit(
+                lambda: (
+                    [
+                        send_warden_forwarded_email(
+                            cw,
+                            proposal,
+                            actor,
+                            cleaned_remarks,
+                            is_staff=True,
+                            participants=participants,
+                        )
+                        for cw in chief_wardens
+                    ],
+                    send_warden_forwarded_email(
+                        req.student,
+                        proposal,
+                        actor,
+                        cleaned_remarks,
+                        is_staff=False,
+                        participants=participants,
+                    ),
+                )
             )
             return req

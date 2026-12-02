@@ -5,7 +5,18 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 
 export default [
-  { ignores: ["dist", ".output", ".vinxi", ".oj-cache", "src/routeTree.gen.ts"] },
+  {
+    ignores: [
+      "dist",
+      ".output",
+      ".vercel",
+      ".nitro",
+      ".tanstack",
+      ".vinxi",
+      ".oj-cache",
+      "src/routeTree.gen.ts",
+    ],
+  },
   js.configs.recommended,
   {
     files: ["**/*.{js,jsx}"],

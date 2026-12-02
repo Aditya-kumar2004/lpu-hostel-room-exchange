@@ -292,11 +292,15 @@ function StudentOverviewPage() {
                           : req.preferred_hostel_detail?.code || "Open Preference"}
                       </p>
                       <p className="truncate text-[11px] text-muted-foreground">
-                        {req.reason || "Standard room swap request"}
+                        {req.tracking?.chief_warden_decision
+                          ? `Chief Warden ${req.tracking.chief_warden_decision.approver_name} (${req.tracking.chief_warden_decision.decision}): ${req.tracking.chief_warden_decision.remarks}`
+                          : req.tracking?.warden_decision
+                            ? `Warden ${req.tracking.warden_decision.approver_name} (${req.tracking.warden_decision.decision}): ${req.tracking.warden_decision.remarks}`
+                            : req.reason || "Standard room swap request"}
                       </p>
                     </div>
                     <span className="shrink-0 rounded-full bg-lpu-orange/15 px-2 py-0.5 text-[10px] font-bold text-lpu-orange">
-                      {req.status}
+                      {(req.tracking?.stage ?? req.status).replaceAll("_", " ")}
                     </span>
                   </Link>
                 ))}
