@@ -11,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.emails import run_email_task
 from accounts.views import IsChiefOrHostelAdmin
 from hostels.models import Block, Hostel, Room, RoomAllocation
 from hostels.permissions import _has_role, is_warden_only, warden_can_manage_hostel
@@ -321,7 +322,9 @@ class ExchangeRequestListCreateView(generics.ListCreateAPIView):
             wardens = _notify_wardens_for_request(req)
             if wardens:
                 transaction.on_commit(
-                    lambda: [send_request_submitted_warden_email(w, req) for w in wardens]
+                    lambda: run_email_task(
+                        lambda: [send_request_submitted_warden_email(w, req) for w in wardens]
+                    )
                 )
 
         # Immediately scan for mutual or multi-party swap cycles involving the new request.

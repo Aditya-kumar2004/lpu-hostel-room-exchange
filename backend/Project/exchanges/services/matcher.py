@@ -8,6 +8,7 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
+from accounts.emails import run_email_task
 from exchanges.emails import send_proposal_cancelled_email, send_proposal_created_email
 from exchanges.models import (
     AuditLog,
@@ -148,14 +149,16 @@ def expire_stale_exchanges(policy=None):
                 )
                 if len(part_rows) <= 50:
                     transaction.on_commit(
-                        lambda rows=part_rows: [
-                            send_proposal_cancelled_email(
-                                p.student,
-                                p.proposal,
-                                "The proposal acceptance deadline passed before all participants accepted.",
-                            )
-                            for p in rows
-                        ]
+                        lambda rows=part_rows: run_email_task(
+                            lambda: [
+                                send_proposal_cancelled_email(
+                                    p.student,
+                                    p.proposal,
+                                    "The proposal acceptance deadline passed before all participants accepted.",
+                                )
+                                for p in rows
+                            ]
+                        )
                     )
 
     return {"expired_requests": expired_requests, "expired_proposals": expired_proposals}
@@ -803,10 +806,12 @@ class MatchingEngine:
                 if len(participants) <= 50:
                     email_items = list(zip([p.student for p in participants], [p.proposal for p in participants], participants))
                     transaction.on_commit(
-                        lambda items=email_items: [
-                            send_proposal_created_email(s, pr, part)
-                            for s, pr, part in items
-                        ]
+                        lambda items=email_items: run_email_task(
+                            lambda: [
+                                send_proposal_created_email(s, pr, part)
+                                for s, pr, part in items
+                            ]
+                        )
                     )
 
         return {

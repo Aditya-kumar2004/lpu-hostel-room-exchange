@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
+from accounts.emails import run_email_task
 from exchanges.emails import (
     send_proposal_decision_email,
     send_proposal_escalated_email,
@@ -216,15 +217,21 @@ class ApprovalService:
                 )
                 student_recipients = [p.student for p in participants]
                 transaction.on_commit(
-                    lambda: (
-                        [
-                            send_proposal_escalated_email(cw, proposal, cleaned_remarks, is_staff=True)
-                            for cw in chief_wardens
-                        ],
-                        [
-                            send_proposal_escalated_email(u, proposal, cleaned_remarks, is_staff=False)
-                            for u in student_recipients
-                        ],
+                    lambda: run_email_task(
+                        lambda: (
+                            [
+                                send_proposal_escalated_email(
+                                    cw, proposal, cleaned_remarks, is_staff=True
+                                )
+                                for cw in chief_wardens
+                            ],
+                            [
+                                send_proposal_escalated_email(
+                                    u, proposal, cleaned_remarks, is_staff=False
+                                )
+                                for u in student_recipients
+                            ],
+                        )
                     )
                 )
                 return proposal
@@ -281,17 +288,19 @@ class ApprovalService:
                 )
                 recipients = [p.student for p in participants] + wardens_to_notify
                 transaction.on_commit(
-                    lambda: [
-                        send_proposal_decision_email(
-                            u,
-                            proposal,
-                            approved=False,
-                            approver=approver,
-                            remarks=cleaned_remarks,
-                            participants=participants,
-                        )
-                        for u in recipients
-                    ]
+                    lambda: run_email_task(
+                        lambda: [
+                            send_proposal_decision_email(
+                                u,
+                                proposal,
+                                approved=False,
+                                approver=approver,
+                                remarks=cleaned_remarks,
+                                participants=participants,
+                            )
+                            for u in recipients
+                        ]
+                    )
                 )
                 return proposal
 
@@ -343,29 +352,31 @@ class ApprovalService:
                 )
                 student_recipients = [p.student for p in participants]
                 transaction.on_commit(
-                    lambda: (
-                        [
-                            send_warden_forwarded_email(
-                                cw,
-                                proposal,
-                                approver,
-                                cleaned_remarks,
-                                is_staff=True,
-                                participants=participants,
-                            )
-                            for cw in chief_wardens
-                        ],
-                        [
-                            send_warden_forwarded_email(
-                                u,
-                                proposal,
-                                approver,
-                                cleaned_remarks,
-                                is_staff=False,
-                                participants=participants,
-                            )
-                            for u in student_recipients
-                        ],
+                    lambda: run_email_task(
+                        lambda: (
+                            [
+                                send_warden_forwarded_email(
+                                    cw,
+                                    proposal,
+                                    approver,
+                                    cleaned_remarks,
+                                    is_staff=True,
+                                    participants=participants,
+                                )
+                                for cw in chief_wardens
+                            ],
+                            [
+                                send_warden_forwarded_email(
+                                    u,
+                                    proposal,
+                                    approver,
+                                    cleaned_remarks,
+                                    is_staff=False,
+                                    participants=participants,
+                                )
+                                for u in student_recipients
+                            ],
+                        )
                     )
                 )
                 return proposal
@@ -426,17 +437,19 @@ class ApprovalService:
             )
             recipients = [p.student for p in participants] + wardens_to_notify
             transaction.on_commit(
-                lambda: [
-                    send_proposal_decision_email(
-                        u,
-                        proposal,
-                        approved=True,
-                        approver=approver,
-                        remarks=cleaned_remarks,
-                        participants=participants,
-                    )
-                    for u in recipients
-                ]
+                lambda: run_email_task(
+                    lambda: [
+                        send_proposal_decision_email(
+                            u,
+                            proposal,
+                            approved=True,
+                            approver=approver,
+                            remarks=cleaned_remarks,
+                            participants=participants,
+                        )
+                        for u in recipients
+                    ]
+                )
             )
             return proposal
 
@@ -510,7 +523,9 @@ class ApprovalService:
                 details={"request_id": req.id, "remarks": cleaned_remarks},
             )
             transaction.on_commit(
-                lambda: send_request_rejected_email(req.student, req, actor, cleaned_remarks)
+                lambda: run_email_task(
+                    lambda: send_request_rejected_email(req.student, req, actor, cleaned_remarks)
+                )
             )
             return req
 
@@ -697,7 +712,7 @@ class ApprovalService:
                 summary=(
                     f"Warden {warden_name} approved open request {req.request_code} and forwarded "
                     f"{proposal.proposal_code} to Chief Warden."
-                ),
+                )[:255],
                 details={
                     "approval_id": approval_record.id,
                     "request_id": req.id,
@@ -706,26 +721,28 @@ class ApprovalService:
             )
             participants = [part]
             transaction.on_commit(
-                lambda: (
-                    [
+                lambda: run_email_task(
+                    lambda: (
+                        [
+                            send_warden_forwarded_email(
+                                cw,
+                                proposal,
+                                actor,
+                                cleaned_remarks,
+                                is_staff=True,
+                                participants=participants,
+                            )
+                            for cw in chief_wardens
+                        ],
                         send_warden_forwarded_email(
-                            cw,
+                            req.student,
                             proposal,
                             actor,
                             cleaned_remarks,
-                            is_staff=True,
+                            is_staff=False,
                             participants=participants,
-                        )
-                        for cw in chief_wardens
-                    ],
-                    send_warden_forwarded_email(
-                        req.student,
-                        proposal,
-                        actor,
-                        cleaned_remarks,
-                        is_staff=False,
-                        participants=participants,
-                    ),
+                        ),
+                    )
                 )
             )
             return req

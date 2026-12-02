@@ -6,6 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
+from accounts.emails import run_email_task
 from exchanges.emails import (
     send_proposal_cancelled_email,
     send_proposal_ready_for_approval_email,
@@ -186,10 +187,12 @@ class ProposalWorkflowService:
 
                 peer_students = [p.student for p in participants if p.student_id != student.id]
                 transaction.on_commit(
-                    lambda: [
-                        send_proposal_cancelled_email(peer, proposal, reason_msg)
-                        for peer in peer_students
-                    ]
+                    lambda: run_email_task(
+                        lambda: [
+                            send_proposal_cancelled_email(peer, proposal, reason_msg)
+                            for peer in peer_students
+                        ]
+                    )
                 )
                 return proposal
 
@@ -288,15 +291,17 @@ class ProposalWorkflowService:
 
                 student_recipients = [p.student for p in participants]
                 transaction.on_commit(
-                    lambda: (
-                        [
-                            send_proposal_ready_for_approval_email(u, proposal, is_staff=False)
-                            for u in student_recipients
-                        ],
-                        [
-                            send_proposal_ready_for_approval_email(u, proposal, is_staff=True)
-                            for u in approvers
-                        ],
+                    lambda: run_email_task(
+                        lambda: (
+                            [
+                                send_proposal_ready_for_approval_email(u, proposal, is_staff=False)
+                                for u in student_recipients
+                            ],
+                            [
+                                send_proposal_ready_for_approval_email(u, proposal, is_staff=True)
+                                for u in approvers
+                            ],
+                        )
                     )
                 )
 

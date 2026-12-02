@@ -1,11 +1,29 @@
+import logging
 from pathlib import Path
+import threading
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.utils.html import escape
 
-
+logger = logging.getLogger(__name__)
 LOGO_PATH = Path(__file__).resolve().parent / "static" / "accounts" / "lpu-wordmark.png"
+_LOGO_BYTES = LOGO_PATH.read_bytes() if LOGO_PATH.exists() else None
+
+
+def run_email_task(fn):
+    """Run notification email batches asynchronously over SMTP so HTTP requests stay fast."""
+    backend = getattr(settings, "EMAIL_BACKEND", "")
+    if backend.endswith("smtp.EmailBackend"):
+        def _worker():
+            try:
+                fn()
+            except Exception as exc:  # pragma: no cover - background SMTP resilience
+                logger.warning("Async email dispatch error: %s", exc)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return
+    fn()
 
 
 class BrandedEmailMessage(EmailMultiAlternatives):
@@ -110,9 +128,9 @@ def _render_otp_box(otp, helper_text):
 
 def _send_branded_email(*, subject, recipient_email, plain_text, html_body):
     from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@lpu.co.in")
-    inline_images = []
-    if LOGO_PATH.exists():
-        inline_images.append(("lpu_logo", LOGO_PATH.read_bytes(), "png", "lpu-wordmark.png"))
+    inline_images = (
+        [("lpu_logo", _LOGO_BYTES, "png", "lpu-wordmark.png")] if _LOGO_BYTES else []
+    )
 
     message = BrandedEmailMessage(
         subject=subject,
