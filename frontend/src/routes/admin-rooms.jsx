@@ -234,51 +234,76 @@ function AdminRoomsPage() {
           >
             <h2 className="text-sm font-bold text-navy-900">Add New Room</h2>
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <select
-                value={effectiveBlockId}
-                onChange={(e) => setNewRoom((s) => ({ ...s, block: e.target.value }))}
-                className="rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring sm:col-span-2"
-              >
-                {blocksList.map((blk) => (
-                  <option key={blk.id} value={String(blk.id)}>
-                    {blk.hostel_code} · {blk.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                value={newRoom.room_number}
-                onChange={(e) => setNewRoom((s) => ({ ...s, room_number: e.target.value }))}
-                placeholder="Room No. (e.g. B-704)"
-                className="rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
-              />
-              <select
-                value={newRoom.room_type}
-                onChange={(e) => setNewRoom((s) => ({ ...s, room_type: e.target.value }))}
-                className="rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
-              >
-                <option value="SINGLE">Single</option>
-                <option value="DOUBLE">Double</option>
-                <option value="TRIPLE">Triple</option>
-                <option value="SHARED">Shared</option>
-              </select>
-              <input
-                type="number"
-                min={0}
-                max={20}
-                value={newRoom.floor}
-                onChange={(e) => setNewRoom((s) => ({ ...s, floor: e.target.value }))}
-                placeholder="Floor"
-                className="rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
-              />
-              <input
-                type="number"
-                min={1}
-                max={12}
-                value={newRoom.capacity}
-                onChange={(e) => setNewRoom((s) => ({ ...s, capacity: e.target.value }))}
-                placeholder="Bed Capacity"
-                className="rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
-              />
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-[11px] font-bold text-muted-foreground">
+                  Hostel &amp; Block
+                </span>
+                <select
+                  value={effectiveBlockId}
+                  onChange={(e) => setNewRoom((s) => ({ ...s, block: e.target.value }))}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
+                >
+                  {blocksList.map((blk) => (
+                    <option key={blk.id} value={String(blk.id)}>
+                      {blk.hostel_code} · {blk.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-muted-foreground">Room Number</span>
+                <input
+                  value={newRoom.room_number}
+                  onChange={(e) => setNewRoom((s) => ({ ...s, room_number: e.target.value }))}
+                  placeholder="Room No. (e.g. B-704)"
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-muted-foreground">Room Type</span>
+                <select
+                  value={newRoom.room_type}
+                  onChange={(e) => setNewRoom((s) => ({ ...s, room_type: e.target.value }))}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
+                >
+                  <option value="SINGLE">Single</option>
+                  <option value="DOUBLE">Double</option>
+                  <option value="TRIPLE">Triple</option>
+                  <option value="SHARED">Shared</option>
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-muted-foreground">
+                  Floor Number (0 = Ground)
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={newRoom.floor}
+                  onChange={(e) => setNewRoom((s) => ({ ...s, floor: e.target.value }))}
+                  placeholder="Floor"
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-muted-foreground">
+                  Bed Capacity (Total Beds)
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={newRoom.capacity}
+                  onChange={(e) => setNewRoom((s) => ({ ...s, capacity: e.target.value }))}
+                  placeholder="Bed Capacity"
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring"
+                />
+              </label>
             </div>
             <div className="flex justify-end">
               <button
@@ -298,36 +323,47 @@ function AdminRoomsPage() {
           >
             <h2 className="text-sm font-bold text-navy-900">Assign Student to Vacant Bed</h2>
             <div className="space-y-2.5">
-              <select
-                value={effectiveStudentId}
-                onChange={(e) => setAllocForm((s) => ({ ...s, student: e.target.value }))}
-                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
-              >
-                {unallocatedStudents.length === 0 ? (
-                  <option value="">All active students already hold a room</option>
-                ) : (
-                  unallocatedStudents.map((st) => (
-                    <option key={st.id} value={String(st.id)}>
-                      {st.first_name} {st.last_name} ({st.reg_no || st.email})
-                    </option>
-                  ))
-                )}
-              </select>
-              <select
-                value={effectiveRoomId}
-                onChange={(e) => setAllocForm((s) => ({ ...s, room: e.target.value }))}
-                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
-              >
-                {roomsWithSpace.length === 0 ? (
-                  <option value="">No vacant rooms available</option>
-                ) : (
-                  roomsWithSpace.map((rm) => (
-                    <option key={rm.id} value={String(rm.id)}>
-                      {rm.hostel_code} · {rm.room_number} ({rm.occupied_beds}/{rm.capacity} beds)
-                    </option>
-                  ))
-                )}
-              </select>
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-muted-foreground">
+                  Unallocated Student
+                </span>
+                <select
+                  value={effectiveStudentId}
+                  onChange={(e) => setAllocForm((s) => ({ ...s, student: e.target.value }))}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
+                >
+                  {unallocatedStudents.length === 0 ? (
+                    <option value="">All active students already hold a room</option>
+                  ) : (
+                    unallocatedStudents.map((st) => (
+                      <option key={st.id} value={String(st.id)}>
+                        {st.first_name} {st.last_name} ({st.reg_no || st.email})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-bold text-muted-foreground">
+                  Vacant Room Destination
+                </span>
+                <select
+                  value={effectiveRoomId}
+                  onChange={(e) => setAllocForm((s) => ({ ...s, room: e.target.value }))}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-navy-900 focus:outline-hidden focus:ring-2 focus:ring-ring"
+                >
+                  {roomsWithSpace.length === 0 ? (
+                    <option value="">No vacant rooms available</option>
+                  ) : (
+                    roomsWithSpace.map((rm) => (
+                      <option key={rm.id} value={String(rm.id)}>
+                        {rm.hostel_code} · {rm.room_number} ({rm.occupied_beds}/{rm.capacity} beds)
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
             </div>
             <div className="flex justify-end">
               <button
